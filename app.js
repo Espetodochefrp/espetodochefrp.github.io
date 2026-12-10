@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, tmin, GERAL_PADRAO, calcDia, calcMes, distancia } from "./calc.js";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1796926053";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, tmin, GERAL_PADRAO, calcDia, calcMes, distancia } from "./calc.js?v=1796926053";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
