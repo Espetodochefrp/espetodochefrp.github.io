@@ -142,15 +142,24 @@ $('#fPedido').addEventListener('submit', async e => {
   const b = e.target.querySelector('button.btn'); b.disabled = true; criando = true;
   try {
     const usuario = $('#pUser').value.trim();
-    const cred = await createUserWithEmailAndPassword(auth, emailDe(usuario), $('#pS1').value);
+    let cred;
+    try { cred = await createUserWithEmailAndPassword(auth, emailDe(usuario), $('#pS1').value); }
+    catch (err) {
+      // usuário que ficou pela metade numa tentativa anterior: entra com a mesma senha e completa
+      if (!String(err.code).includes('email-already-in-use')) throw err;
+      try { cred = await signInWithEmailAndPassword(auth, emailDe(usuario), $('#pS1').value); }
+      catch (e2) { throw { code: 'usuario-existe' }; }
+      const ja = await getDoc(doc(db, 'users', cred.user.uid)).catch(() => null);
+      if (ja && ja.exists()) { location.reload(); return; }
+    }
     try {
       await setDoc(doc(db, 'users', cred.user.uid), { nome: $('#pNome').value.trim(), usuario, papel: 'rh', ativo: true, device: null, codigo: $('#pCod').value.trim(), criadoEm: serverTimestamp() });
     } catch (err) {
-      try { await cred.user.delete(); } catch (e) { await signOut(auth).catch(() => { }); }
+      try { await cred.user.delete(); } catch (e) { } await signOut(auth).catch(() => { });
       throw err;
     }
     location.reload();
-  } catch (err) { criando = false; b.disabled = false; m.textContent = err.code === 'permission-denied' ? 'Código do RH incorreto. Confira com o responsável pelo RH.' : erroFb(err); }
+  } catch (err) { criando = false; b.disabled = false; m.textContent = err.code === 'permission-denied' ? 'Código do RH incorreto. Confira com o responsável pelo RH.' : err.code === 'usuario-existe' ? 'Esse usuário já existe com outra senha. Escolha outro nome de usuário.' : erroFb(err) + ' (' + (err.code || err.message || 'erro') + ')'; }
 });
 $('#lVer').addEventListener('change', e => { $('#lSenha').type = e.target.checked ? 'text' : 'password'; });
 try { const u = localStorage.getItem('pontoUser'); if (u) $('#lUser').value = u; } catch (e) { }
