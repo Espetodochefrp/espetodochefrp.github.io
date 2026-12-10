@@ -467,12 +467,24 @@ $('#sheet').addEventListener('submit', async e => {
 });
 
 // ----- equipe -----
-let editId = null;
+let editId = null, ultimoCad = null;
+const LINK_FUNC = 'https://espetodochefrp.github.io';
+const msgAcesso = c => `Olá, ${c.nome.split(' ')[0]}! Este é o app de ponto da Espetaria do Chef.\n\n1️⃣ Abra no seu celular: ${LINK_FUNC}\n2️⃣ Usuário: ${c.usuario}\n3️⃣ Senha provisória: ${c.senha}\n\nNo primeiro acesso você cria a sua senha. Depois instale o app: no Android toque em "Instalar"; no iPhone toque em Compartilhar ⬆ e "Adicionar à Tela de Início".\n\nO ponto só funciona dentro da espetaria, no seu celular.`;
+const msgLink = `App de ponto da Espetaria do Chef: ${LINK_FUNC}\nEntre com o usuário e a senha que o RH te passou e instale na tela inicial do celular.`;
+const wa = t => 'https://wa.me/?text=' + encodeURIComponent(t);
+function cardLink() {
+  return `<div class="card" style="margin-bottom:14px"><h3>Link do app dos funcionários</h3>
+  <p class="num" style="font-size:18px;margin:8px 0;color:var(--cream)">${LINK_FUNC.replace('https://', '')}</p>
+  <div class="fact" style="margin-top:6px"><button type="button" class="btn sm" data-copy="link">Copiar link</button><a class="btn g sm" style="text-decoration:none;display:inline-flex;align-items:center" target="_blank" rel="noopener" href="${wa(msgLink)}">Enviar pelo WhatsApp</a></div></div>
+  ${ultimoCad ? `<div class="card" style="margin-bottom:14px;border-color:var(--gold)"><h3>Mandar acesso para ${esc(ultimoCad.nome.split(' ')[0])}</h3>
+  <p class="mut" style="margin:6px 0">Usuário <b>${esc(ultimoCad.usuario)}</b> · senha provisória <b>${esc(ultimoCad.senha)}</b></p>
+  <div class="fact" style="margin-top:6px"><a class="btn sm" style="text-decoration:none;display:inline-flex;align-items:center" target="_blank" rel="noopener" href="${wa(msgAcesso(ultimoCad))}">Enviar pelo WhatsApp</a><button type="button" class="btn g sm" data-copy="acesso">Copiar mensagem</button></div></div>` : ''}`;
+}
 function renderEquipe() {
   const u = editId ? equipe.find(x => x.id === editId) : null;
   const v = (k, d = '') => esc(u ? (u[k] ?? d) : d);
   const folgas = u ? (u.folgas || []) : [1];
-  $('#rEquipe').innerHTML = `<form class="card" id="fEq" style="margin-bottom:18px"><h3>${u ? 'Editar ' + esc(u.nome) : 'Cadastrar funcionário'}</h3>
+  $('#rEquipe').innerHTML = cardLink() + `<form class="card" id="fEq" style="margin-bottom:18px"><h3>${u ? 'Editar ' + esc(u.nome) : 'Cadastrar funcionário'}</h3>
   <div class="grid2">
     <div><label for="qNome">Nome completo</label><input id="qNome" required value="${v('nome')}"></div>
     ${u ? `<div><label>Usuário de acesso</label><input value="${v('usuario')}" disabled></div>` : `<div><label for="qUser">Usuário ou e-mail (para entrar)</label><input id="qUser" autocapitalize="none" required placeholder="joao.silva"></div>
@@ -494,6 +506,12 @@ function renderEquipe() {
 }
 $('#rEquipe').addEventListener('click', async e => {
   const t = e.target;
+  if (t.dataset.copy) {
+    const txt = t.dataset.copy === 'link' ? LINK_FUNC : msgAcesso(ultimoCad);
+    try { await navigator.clipboard.writeText(txt); const o = t.textContent; t.textContent = 'Copiado!'; setTimeout(() => t.textContent = o, 1800); }
+    catch (err) { aviso('Não deu para copiar. Link: ' + LINK_FUNC); }
+    return;
+  }
   if (t.id === 'qCanc') { editId = null; renderEquipe(); }
   if (t.dataset.ed) { editId = t.dataset.ed; renderEquipe(); scrollTo({ top: 0, behavior: 'smooth' }); }
   if (t.dataset.dev) { t.disabled = true; try { await updateDoc(doc(db, 'users', t.dataset.dev), { device: null, trocarSenha: false }); aviso(''); } catch (err) { aviso(erroFb(err)); } }
@@ -518,9 +536,11 @@ $('#rEquipe').addEventListener('submit', async e => {
     if (editId) { await updateDoc(doc(db, 'users', editId), dados); }
     else {
       const usuario = $('#qUser').value.trim();
-      const uid = await criaConta(emailDe(usuario), $('#qSenha').value);
+      const senhaProv = $('#qSenha').value;
+      const uid = await criaConta(emailDe(usuario), senhaProv);
+      ultimoCad = { nome: dados.nome, usuario, senha: senhaProv };
       await setDoc(doc(db, 'users', uid), { ...dados, usuario, ativo: true, device: null, trocarSenha: true });
-      aviso(`Cadastrado! Passe para ${dados.nome.split(' ')[0]}: usuário ${usuario} e a senha provisória. No primeiro acesso ele cria a senha dele.`);
+      aviso(`${dados.nome.split(' ')[0]} cadastrado! Use o botão "Enviar pelo WhatsApp" para mandar o acesso.`); scrollTo({ top: 0, behavior: 'smooth' });
     }
     editId = null; renderEquipe();
   } catch (err) { m.textContent = erroFb(err); b.disabled = false; }
