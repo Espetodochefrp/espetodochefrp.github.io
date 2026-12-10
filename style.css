@@ -92,3 +92,5 @@ tfoot td{font-weight:700;border-top:2px solid var(--line)}
 .passo4.prox{background:var(--gold);border-color:var(--gold);color:#fff;min-height:72px;font-size:19px}.passo4.prox .n{background:#fff3;color:#fff}
 .passo4.alt{border-color:var(--gold)}.passo4.alt b{color:var(--gold)}
 .passo4:disabled{opacity:.5}
+.tabs button{padding:12px 10px}
+table.plan td,table.plan th{white-space:nowrap}

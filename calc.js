@@ -12,7 +12,19 @@ export const hm = d => d ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : '';
 export const hmin = min => { const s = min < 0 ? '-' : ''; min = Math.abs(Math.round(min)); return s + Math.floor(min / 60) + 'h' + pad(min % 60); };
 export const brl = v => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-export const GERAL_PADRAO = { raio: 50, tol: 10, divisor: 220, pct: 50 };
+export const GERAL_PADRAO = { raio: 50, tol: 10, divisor: 220, pct: 50, pctFeriado: 100 };
+
+// Feriados nacionais (o RH pode incluir os municipais e estaduais em Ajustes)
+export const FERIADOS_NACIONAIS = [
+  ['2026-01-01', 'Confraternização Universal'], ['2026-04-03', 'Sexta-feira Santa'], ['2026-04-21', 'Tiradentes'],
+  ['2026-05-01', 'Dia do Trabalho'], ['2026-09-07', 'Independência'], ['2026-10-12', 'Nossa Senhora Aparecida'],
+  ['2026-11-02', 'Finados'], ['2026-11-15', 'Proclamação da República'], ['2026-11-20', 'Consciência Negra'], ['2026-12-25', 'Natal'],
+  ['2027-01-01', 'Confraternização Universal'], ['2027-03-26', 'Sexta-feira Santa'], ['2027-04-21', 'Tiradentes'],
+  ['2027-05-01', 'Dia do Trabalho'], ['2027-09-07', 'Independência'], ['2027-10-12', 'Nossa Senhora Aparecida'],
+  ['2027-11-02', 'Finados'], ['2027-11-15', 'Proclamação da República'], ['2027-11-20', 'Consciência Negra'], ['2027-12-25', 'Natal']
+].map(([d, n]) => ({ d, n }));
+export const listaFeriados = g => Array.isArray(g?.feriados) ? g.feriados : FERIADOS_NACIONAIS;
+export const feriadoDe = (g, dia) => listaFeriados(g).find(f => f.d === dia)?.n || null;
 
 const toDate = v => !v ? null : v instanceof Date ? v : typeof v.toDate === 'function' ? v.toDate() : typeof v === 'number' ? new Date(v) : null;
 
@@ -39,20 +51,22 @@ export function escala(u, dia) {
  *   (atraso que foi compensado ficando depois não é descontado).
  * - Tolerância (CLT art. 58 §1º): variações de até X min no dia não contam.
  * - Falta: dia de trabalho, sem nenhuma marcação, depois do fim do expediente.
- * - Folga trabalhada: todas as horas viram extra.
+ * - Folga ou feriado trabalhado: todas as horas viram extra a 100%.
  */
 export function calcDia(u, dia, reg, g, now = Date.now()) {
   const tol = Number(g.tol ?? 10);
   const es = escala(u, dia);
   const M = {};
   for (const t of TIPOS) M[t] = toDate(reg?.marcas?.[t]?.ts);
-  const r = { dia, folga: es.folga, M, trab: 0, atraso: 0, extra: 0, desc: 0, falta: false, incompleto: false, andamento: false, abono: reg?.abono || null, ajuste: TIPOS.some(t => reg?.marcas?.[t]?.ajuste), status: '' };
+  const fer = feriadoDe(g, dia);
+  const r = { dia, folga: es.folga, feriado: fer, M, trab: 0, atraso: 0, extra: 0, extra100: 0, desc: 0, falta: false, incompleto: false, andamento: false, abono: reg?.abono || null, ajuste: TIPOS.some(t => reg?.marcas?.[t]?.ajuste), status: '' };
   const temAlguma = TIPOS.some(t => M[t]);
 
   if (r.abono) { r.status = 'Abonado'; return r; }
   if (u.inicio && dia < u.inicio) { r.status = ''; r.antes = true; return r; }
 
   if (!temAlguma) {
+    if (fer) { r.status = 'Feriado'; return r; }
     if (es.folga) { r.status = 'Folga'; return r; }
     if (now > es.prevS.getTime()) { r.falta = true; r.status = 'Falta'; }
     else r.status = now >= es.prevE.getTime() ? 'Não bateu ainda' : '';
@@ -73,9 +87,9 @@ export function calcDia(u, dia, reg, g, now = Date.now()) {
   }
   r.trab = Math.round(ms / 60000);
 
-  if (es.folga) {
-    if (!r.incompleto) r.extra = r.trab;
-    r.status = r.andamento ? 'Trabalhando' : r.incompleto ? 'Incompleto' : 'Trabalhou na folga';
+  if (es.folga || fer) {
+    if (!r.incompleto) r.extra100 = r.trab;
+    r.status = r.andamento ? 'Trabalhando' : r.incompleto ? 'Incompleto' : fer ? 'Trabalhou no feriado' : 'Trabalhou na folga';
     return r;
   }
 
@@ -102,22 +116,25 @@ export function calcMes(u, mes, regs, g, now = Date.now()) {
   const dias = [];
   for (let d = 1; d <= ult; d++) {
     const dia = mes + '-' + pad(d);
-    if (dia > hoje && !regs[dia]) { dias.push({ dia, futuro: true, folga: escala(u, dia).folga, M: {}, status: '' }); continue; }
+    if (dia > hoje && !regs[dia]) { dias.push({ dia, futuro: true, folga: escala(u, dia).folga, feriado: feriadoDe(g, dia), M: {}, status: '' }); continue; }
     dias.push(calcDia(u, dia, regs[dia], g, now));
   }
   const sal = Number(u.salario) || 0;
   const vh = sal / (Number(g.divisor) || 220);
-  const t = { trabalhados: 0, faltas: 0, atraso: 0, extra: 0, desc: 0, trab: 0, incompletos: 0, abonos: 0 };
+  const t = { trabalhados: 0, faltas: 0, atraso: 0, extra: 0, extra100: 0, desc: 0, trab: 0, incompletos: 0, abonos: 0 };
   for (const r of dias) {
     if (r.futuro || r.antes) continue;
     if (r.falta) t.faltas++;
     if (r.abono) t.abonos++;
     if (r.incompleto && !r.andamento) t.incompletos++;
     if (r.trab > 0) t.trabalhados++;
-    t.atraso += r.atraso || 0; t.extra += r.extra || 0; t.desc += r.desc || 0; t.trab += r.trab || 0;
+    t.atraso += r.atraso || 0; t.extra += r.extra || 0; t.extra100 += r.extra100 || 0; t.desc += r.desc || 0; t.trab += r.trab || 0;
   }
   t.valorHora = vh;
-  t.vExtra = t.extra / 60 * vh * (1 + (Number(g.pct ?? 50)) / 100);
+  t.salario = sal;
+  t.vExtra50 = t.extra / 60 * vh * (1 + (Number(g.pct ?? 50)) / 100);
+  t.vExtra100 = t.extra100 / 60 * vh * (1 + (Number(g.pctFeriado ?? 100)) / 100);
+  t.vExtra = t.vExtra50 + t.vExtra100;
   t.vDesc = t.desc / 60 * vh;
   t.vFaltas = t.faltas * sal / 30;
   t.saldo = t.vExtra - t.vDesc - t.vFaltas;
