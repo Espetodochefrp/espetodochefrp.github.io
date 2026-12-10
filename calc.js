@@ -47,8 +47,7 @@ export function escala(u, dia) {
 /**
  * Calcula um dia. Regras:
  * - Atraso = chegada depois do horário + janta mais longa que o intervalo.
- * - Saldo do dia = trabalhado − jornada. Positivo vira hora extra, negativo vira desconto
- *   (atraso que foi compensado ficando depois não é descontado).
+ * - Atraso e saída antes do horário são descontados; hora extra = tempo depois do horário de saída.
  * - Tolerância (CLT art. 58 §1º): variações de até X min no dia não contam.
  * - Falta: dia de trabalho, sem nenhuma marcação, depois do fim do expediente.
  * - Folga ou feriado trabalhado: todas as horas viram extra a 100%.
@@ -93,17 +92,17 @@ export function calcDia(u, dia, reg, g, now = Date.now()) {
     return r;
   }
 
+  // atraso: chegou depois do horário + janta mais longa que o combinado
   let atraso = 0;
   if (E) atraso += Math.max(0, Math.round((E - es.prevE) / 60000));
   if (SJ && VJ) atraso += Math.max(0, Math.round((VJ - SJ) / 60000) - es.interv);
-  r.atraso = atraso > tol ? atraso : 0;
-
-  if (!r.incompleto) {
-    const saldo = r.trab - es.jornada;
-    if (Math.abs(saldo) > tol) {
-      if (saldo > 0) r.extra = saldo; else r.desc = -saldo;
-    }
-  }
+  // saiu antes do horário / ficou depois do horário (hora extra)
+  const saiuAntes = S ? Math.max(0, Math.round((es.prevS - S) / 60000)) : 0;
+  const extra = S ? Math.max(0, Math.round((S - es.prevS) / 60000)) : 0;
+  // tolerância da CLT: até X min de variação no dia não conta nada
+  if (r.incompleto && !S) { r.atraso = atraso > tol ? atraso : 0; }
+  else if (atraso + saiuAntes + extra > tol) { r.atraso = atraso; r.saiuAntes = saiuAntes; r.extra = extra; }
+  r.desc = (r.atraso || 0) + (r.saiuAntes || 0);
   r.status = r.andamento ? 'Trabalhando' : r.incompleto ? 'Incompleto' : 'OK';
   return r;
 }
@@ -121,21 +120,23 @@ export function calcMes(u, mes, regs, g, now = Date.now()) {
   }
   const sal = Number(u.salario) || 0;
   const vh = sal / (Number(g.divisor) || 220);
-  const t = { trabalhados: 0, faltas: 0, atraso: 0, extra: 0, extra100: 0, desc: 0, trab: 0, incompletos: 0, abonos: 0 };
+  const t = { trabalhados: 0, faltas: 0, atraso: 0, saiuAntes: 0, extra: 0, extra100: 0, desc: 0, trab: 0, incompletos: 0, abonos: 0 };
   for (const r of dias) {
     if (r.futuro || r.antes) continue;
     if (r.falta) t.faltas++;
     if (r.abono) t.abonos++;
     if (r.incompleto && !r.andamento) t.incompletos++;
     if (r.trab > 0) t.trabalhados++;
-    t.atraso += r.atraso || 0; t.extra += r.extra || 0; t.extra100 += r.extra100 || 0; t.desc += r.desc || 0; t.trab += r.trab || 0;
+    t.atraso += r.atraso || 0; t.saiuAntes += r.saiuAntes || 0; t.extra += r.extra || 0; t.extra100 += r.extra100 || 0; t.desc += r.desc || 0; t.trab += r.trab || 0;
   }
   t.valorHora = vh;
   t.salario = sal;
   t.vExtra50 = t.extra / 60 * vh * (1 + (Number(g.pct ?? 50)) / 100);
   t.vExtra100 = t.extra100 / 60 * vh * (1 + (Number(g.pctFeriado ?? 100)) / 100);
   t.vExtra = t.vExtra50 + t.vExtra100;
-  t.vDesc = t.desc / 60 * vh;
+  t.vAtraso = t.atraso / 60 * vh;
+  t.vSaiuAntes = t.saiuAntes / 60 * vh;
+  t.vDesc = t.vAtraso + t.vSaiuAntes;
   t.vFaltas = t.faltas * sal / 30;
   t.saldo = t.vExtra - t.vDesc - t.vFaltas;
   return { dias, t };

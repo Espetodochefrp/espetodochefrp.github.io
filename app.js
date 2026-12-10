@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1796932049";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, calcDia, calcMes, distancia } from "./calc.js?v=1796932049";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1796932615";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, calcDia, calcMes, distancia } from "./calc.js?v=1796932615";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -352,9 +352,9 @@ function tabelaDias(dias, rh) {
   const st = r => r.falta ? '<span class="pill p-bad">Falta</span>' : r.status === 'Abonado' ? `<span class="pill p-int">Abonado</span>` : r.status === 'Incompleto' ? '<span class="pill p-bad">Incompleto</span>' : r.status === 'Trabalhando' ? '<span class="pill p-on">Trabalhando</span>' : r.status ? `<span class="pill p-off">${esc(r.status)}</span>` : '';
   const rows = dias.filter(r => !r.futuro && !r.antes).map(r => `<tr class="${r.falta ? 'falta' : ''} ${rh ? 'click' : ''}" data-dia="${r.dia}">
     <td class="num">${dBr(r.dia)}${r.feriado ? ' <span class="pill p-int" title="' + esc(r.feriado) + '">feriado</span>' : ''}</td>${TIPOS.map(t => `<td class="num">${hm(r.M?.[t])}</td>`).join('')}
-    <td class="r num">${r.trab ? hmin(r.trab) : ''}</td><td class="r num">${r.atraso ? hmin(r.atraso) : ''}</td><td class="r num">${r.extra ? hmin(r.extra) : ''}</td><td class="r num">${r.extra100 ? hmin(r.extra100) : ''}</td>${rh ? `<td class="r num">${r.desc ? hmin(r.desc) : ''}</td>` : ''}
+    <td class="r num">${r.trab ? hmin(r.trab) : ''}</td><td class="r num">${r.atraso ? hmin(r.atraso) : ''}</td><td class="r num">${r.extra ? hmin(r.extra) : ''}</td><td class="r num">${r.extra100 ? hmin(r.extra100) : ''}</td>${rh ? `<td class="r num">${r.saiuAntes ? hmin(r.saiuAntes) : ''}</td>` : ''}
     <td>${st(r)}${r.ajuste ? ' <span class="pill p-int">ajustado</span>' : ''}${r.abono?.motivo ? ' <span class="mut" style="font-size:13px">' + esc(r.abono.motivo) + '</span>' : ''}</td></tr>`).join('');
-  return `<div class="scroll"><table><thead><tr><th>Dia</th><th>Entrada</th><th>Saída janta</th><th>Volta janta</th><th>Saída</th><th class="r">Trabalhado</th><th class="r">Atraso</th><th class="r">Extra 50%</th><th class="r">Extra 100%</th>${rh ? '<th class="r">Horas a menos</th>' : ''}<th>Situação</th></tr></thead><tbody>${rows || `<tr><td colspan="10" class="mut">Nenhum dia neste mês.</td></tr>`}</tbody></table></div>`;
+  return `<div class="scroll"><table><thead><tr><th>Dia</th><th>Entrada</th><th>Saída janta</th><th>Volta janta</th><th>Saída</th><th class="r">Trabalhado</th><th class="r">Atraso</th><th class="r">Extra 50%</th><th class="r">Extra 100%</th>${rh ? '<th class="r">Saiu antes</th>' : ''}<th>Situação</th></tr></thead><tbody>${rows || `<tr><td colspan="10" class="mut">Nenhum dia neste mês.</td></tr>`}</tbody></table></div>`;
 }
 
 // ================= RH =================
@@ -408,7 +408,7 @@ function renderHoje() {
   const ferHoje = !!feriadoDe(geral, hoje);
   $('#rHoje').innerHTML = `<div class="card ferbox ${ferHoje ? 'on' : ''}"><div><b>${ferHoje ? 'Hoje está marcado como feriado' : 'Hoje é feriado?'}</b><span>${ferHoje ? 'Quem trabalhar recebe as horas com 100% a mais. Quem não vier não leva falta.' : 'Se for, toque no botão: as horas de hoje passam a valer 100% a mais.'}</span></div><button class="btn ${ferHoje ? 'g' : ''} sm" id="bFerHoje">${ferHoje ? 'Desmarcar' : 'Marcar hoje como feriado'}</button></div>
   <div class="kpis"><div class="kpi"><div class="big">${n('on')}</div><span>trabalhando</span></div><div class="kpi"><div class="big">${n('int')}</div><span>na janta</span></div><div class="kpi"><div class="big">${n('bad')}</div><span>faltando / atrasados</span></div></div>
-  <div class="list">${linhas.map(({ u, r, k, txt, dia }) => `<div class="row"><div><h3>${esc(u.nome)}</h3><div class="sub">${TIPOS.filter(t => r.M[t]).map(t => CURTO[t] + ' ' + hm(r.M[t])).join(' · ') || 'Horário ' + esc(u.entrada) + '–' + esc(u.saida)}${r.atraso ? ' · <b style="color:var(--bad)">atraso ' + hmin(r.atraso) + '</b>' : ''}</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pill p-${k}">${esc(txt)}</span><button class="btn g sm" data-corr="${esc(u.id)}" data-dia="${dia}">Corrigir</button></div></div>`).join('')}</div>`;
+  <div class="list">${linhas.map(({ u, r, k, txt, dia }) => `<div class="row"><div><h3>${esc(u.nome)}</h3><div class="sub">${TIPOS.filter(t => r.M[t]).map(t => CURTO[t] + ' ' + hm(r.M[t])).join(' · ') || 'Horário ' + esc(u.entrada) + '–' + esc(u.saida)}${r.atraso ? ' · <b style="color:var(--bad)">atraso ' + hmin(r.atraso) + '</b>' : ''}</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pill p-${k}">${esc(txt)}</span><button class="btn g sm" data-corr="${esc(u.id)}" data-dia="${dia}">Corrigir</button><button class="btn g sm" data-atest="${esc(u.id)}">Atestado</button></div></div>`).join('')}</div>`;
 }
 
 // ----- fechamento do mês -----
@@ -452,19 +452,19 @@ async function renderPlan() {
   $('#pU').addEventListener('change', e => { planU = e.target.value; desenhaPlan(); });
   $('#pPrint').addEventListener('click', () => window.print());
   $('#pCsv').addEventListener('click', () => {
-    const l = [['Dia', 'Funcionário', 'Entrada', 'Saída janta', 'Volta janta', 'Saída', 'Trabalhado', 'Atraso', 'Extra 50%', 'Extra 100%', 'Horas a menos', 'Situação', 'Feriado']];
-    for (const { u, r } of linhasPlan()) l.push([r.dia.split('-').reverse().join('/'), u.nome, ...TIPOS.map(t => hm(r.M?.[t])), hmin(r.trab || 0), hmin(r.atraso || 0), hmin(r.extra || 0), hmin(r.extra100 || 0), hmin(r.desc || 0), r.status + (r.ajuste ? ' (ajustado)' : ''), r.feriado || '']);
+    const l = [['Dia', 'Funcionário', 'Entrada', 'Saída janta', 'Volta janta', 'Saída', 'Trabalhado', 'Atraso', 'Extra 50%', 'Extra 100%', 'Saiu antes', 'Situação', 'Feriado']];
+    for (const { u, r } of linhasPlan()) l.push([r.dia.split('-').reverse().join('/'), u.nome, ...TIPOS.map(t => hm(r.M?.[t])), hmin(r.trab || 0), hmin(r.atraso || 0), hmin(r.extra || 0), hmin(r.extra100 || 0), hmin(r.saiuAntes || 0), r.status + (r.ajuste ? ' (ajustado)' : ''), r.feriado || '']);
     baixa(l, `planilha_ponto_${mesR}.csv`);
   });
   try { await carregaMes(); desenhaPlan(); } catch (err) { $('#pOut').innerHTML = `<p class="msg err">${esc(erroFb(err))}</p>`; }
 }
 function desenhaPlan() {
   const L = linhasPlan();
-  const tot = L.reduce((a, { r }) => (a.trab += r.trab || 0, a.at += r.atraso || 0, a.e += r.extra || 0, a.e2 += r.extra100 || 0, a.d += r.desc || 0, a), { trab: 0, at: 0, e: 0, e2: 0, d: 0 });
+  const tot = L.reduce((a, { r }) => (a.trab += r.trab || 0, a.at += r.atraso || 0, a.e += r.extra || 0, a.e2 += r.extra100 || 0, a.d += r.saiuAntes || 0, a), { trab: 0, at: 0, e: 0, e2: 0, d: 0 });
   const st = r => r.falta ? '<span class="pill p-bad">Falta</span>' : r.status === 'Incompleto' ? '<span class="pill p-bad">Sem saída</span>' : `<span class="pill p-off">${esc(r.status)}</span>`;
   $('#pOut').innerHTML = `<div class="printhead"><h2>Espetaria do Chef – Registro de ponto</h2><p>${esc(nomeMes(mesR))}</p></div>
-  <div class="scroll"><table class="plan"><thead><tr><th>Dia</th><th>Funcionário</th><th>Entrada</th><th>Saída janta</th><th>Volta janta</th><th>Saída</th><th class="r">Trabalhado</th><th class="r">Atraso</th><th class="r">Extra 50%</th><th class="r">Extra 100%</th><th class="r">Horas a menos</th><th>Situação</th></tr></thead>
-  <tbody>${L.map(({ u, r }) => `<tr class="click ${r.falta ? 'falta' : ''}" data-pu="${esc(u.id)}" data-pd="${r.dia}"><td class="num">${dBr(r.dia)}${r.feriado ? ' <span class="pill p-int">feriado</span>' : ''}</td><td>${esc(u.nome)}</td>${TIPOS.map(t => `<td class="num">${hm(r.M?.[t])}</td>`).join('')}<td class="r num">${r.trab ? hmin(r.trab) : ''}</td><td class="r num">${r.atraso ? hmin(r.atraso) : ''}</td><td class="r num">${r.extra ? hmin(r.extra) : ''}</td><td class="r num">${r.extra100 ? hmin(r.extra100) : ''}</td><td class="r num">${r.desc ? hmin(r.desc) : ''}</td><td>${st(r)}${r.ajuste ? ' <span class="pill p-int">ajustado</span>' : ''}</td></tr>`).join('') || '<tr><td colspan="12" class="mut">Nenhum ponto registrado neste mês.</td></tr>'}</tbody>
+  <div class="scroll"><table class="plan"><thead><tr><th>Dia</th><th>Funcionário</th><th>Entrada</th><th>Saída janta</th><th>Volta janta</th><th>Saída</th><th class="r">Trabalhado</th><th class="r">Atraso</th><th class="r">Extra 50%</th><th class="r">Extra 100%</th><th class="r">Saiu antes</th><th>Situação</th></tr></thead>
+  <tbody>${L.map(({ u, r }) => `<tr class="click ${r.falta ? 'falta' : ''}" data-pu="${esc(u.id)}" data-pd="${r.dia}"><td class="num">${dBr(r.dia)}${r.feriado ? ' <span class="pill p-int">feriado</span>' : ''}</td><td>${esc(u.nome)}</td>${TIPOS.map(t => `<td class="num">${hm(r.M?.[t])}</td>`).join('')}<td class="r num">${r.trab ? hmin(r.trab) : ''}</td><td class="r num">${r.atraso ? hmin(r.atraso) : ''}</td><td class="r num">${r.extra ? hmin(r.extra) : ''}</td><td class="r num">${r.extra100 ? hmin(r.extra100) : ''}</td><td class="r num">${r.saiuAntes ? hmin(r.saiuAntes) : ''}</td><td>${st(r)}${r.ajuste ? ' <span class="pill p-int">ajustado</span>' : ''}</td></tr>`).join('') || '<tr><td colspan="12" class="mut">Nenhum ponto registrado neste mês.</td></tr>'}</tbody>
   ${L.length ? `<tfoot><tr><td colspan="6">Total</td><td class="r num">${hmin(tot.trab)}</td><td class="r num">${hmin(tot.at)}</td><td class="r num">${hmin(tot.e)}</td><td class="r num">${hmin(tot.e2)}</td><td class="r num">${hmin(tot.d)}</td><td></td></tr></tfoot>` : ''}</table></div>
   <p class="note">Toque numa linha para corrigir os horários. Os valores em reais estão na aba Mês.</p>`;
 }
@@ -483,9 +483,9 @@ function desenhaMes() {
     const all = calcTodos();
     const tot = all.reduce((a, x) => (a.e += semSal(x.u) ? 0 : x.t.vExtra, a.d += semSal(x.u) ? 0 : x.t.vDesc + x.t.vFaltas, a), { e: 0, d: 0 });
     $('#rOut').innerHTML = head + `<div class="kpis"><div class="kpi"><div class="big num">${brl(tot.e)}</div><span>em horas extras</span></div><div class="kpi"><div class="big num">${brl(tot.d)}</div><span>em descontos</span></div></div>
-    <div class="scroll"><table><thead><tr><th>Funcionário</th><th class="r">Dias</th><th class="r">Faltas</th><th class="r">Atraso</th><th class="r">Extra 50%</th><th class="r">Extra 100%</th><th class="r">Horas a menos</th><th class="r">+ Extras</th><th class="r">− Descontos</th><th class="r">Total</th><th>Pendências</th></tr></thead>
-    <tbody>${all.map(({ u, t }) => `<tr class="click" data-u="${esc(u.id)}"><td>${esc(u.nome)}</td><td class="r">${t.trabalhados}</td><td class="r">${t.faltas}</td><td class="r num">${hmin(t.atraso)}</td><td class="r num">${hmin(t.extra)}</td><td class="r num">${hmin(t.extra100)}</td><td class="r num">${hmin(t.desc)}</td><td class="r num">${vbrl(u, t.vExtra)}</td><td class="r num">${vbrl(u, t.vDesc + t.vFaltas)}</td><td class="r num"><b>${vbrl(u, t.saldo)}</b></td><td>${t.incompletos ? `<span class="pill p-bad">${t.incompletos} sem saída</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
-    <p class="note">Toque num funcionário para ver o cartão dia a dia. Valor da hora = salário ÷ 220. Hora extra com 50% a mais; em feriado ou folga trabalhada, 100% a mais. Falta desconta 1/30 do salário. Tolerância de ${geral.tol} min por dia. Sem adicional noturno. "—" = salário não cadastrado (aba Equipe).</p>`;
+    <div class="scroll"><table><thead><tr><th>Funcionário</th><th class="r">Dias</th><th class="r">Faltas</th><th class="r">Atraso</th><th class="r">Extra 50%</th><th class="r">Extra 100%</th><th class="r">Saiu antes</th><th class="r">+ Extras</th><th class="r">− Descontos</th><th class="r">Total</th><th>Pendências</th></tr></thead>
+    <tbody>${all.map(({ u, t }) => `<tr class="click" data-u="${esc(u.id)}"><td>${esc(u.nome)}</td><td class="r">${t.trabalhados}</td><td class="r">${t.faltas}</td><td class="r num">${hmin(t.atraso)}</td><td class="r num">${hmin(t.extra)}</td><td class="r num">${hmin(t.extra100)}</td><td class="r num">${hmin(t.saiuAntes)}</td><td class="r num">${vbrl(u, t.vExtra)}</td><td class="r num">${vbrl(u, t.vDesc + t.vFaltas)}</td><td class="r num"><b>${vbrl(u, t.saldo)}</b></td><td>${t.incompletos ? `<span class="pill p-bad">${t.incompletos} sem saída</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    <p class="note">Toque num funcionário para ver o cartão dia a dia. Atraso e saída antes do horário são descontados; hora extra é o tempo depois do horário de saída. Valor da hora = salário ÷ 220. Hora extra com 50% a mais; em feriado ou folga trabalhada, 100% a mais. Falta desconta 1/30 do salário. Tolerância de ${geral.tol} min por dia. Sem adicional noturno. "—" = salário não cadastrado (aba Equipe).</p>`;
     return;
   }
   const u = equipe.find(x => x.id === selU); if (!u) return;
@@ -494,10 +494,10 @@ function desenhaMes() {
   <p class="mut" style="margin:-4px 0 12px">${semSal(u) ? 'Salário não cadastrado: cadastre na aba Equipe para ver os valores.' : `Salário ${brl(+u.salario)} · valor da hora ${brl(t.valorHora)}`}</p>
   <div class="kpis"><div class="kpi"><div class="big">${t.trabalhados}</div><span>dias trabalhados</span></div>
   <div class="kpi"><div class="big">${t.faltas}</div><span>faltas · −${vbrl(u, t.vFaltas)}</span></div>
-  <div class="kpi"><div class="big num">${hmin(t.atraso)}</div><span>atraso</span></div>
+  <div class="kpi"><div class="big num">${hmin(t.atraso)}</div><span>atraso · −${vbrl(u, t.vAtraso)}</span></div>
   <div class="kpi"><div class="big num">${hmin(t.extra)}</div><span>extra 50% · +${vbrl(u, t.vExtra50)}</span></div>
   <div class="kpi"><div class="big num">${hmin(t.extra100)}</div><span>extra 100% · +${vbrl(u, t.vExtra100)}</span></div>
-  <div class="kpi"><div class="big num">${hmin(t.desc)}</div><span>horas a menos · −${vbrl(u, t.vDesc)}</span></div>
+  <div class="kpi"><div class="big num">${hmin(t.saiuAntes)}</div><span>saiu antes · −${vbrl(u, t.vSaiuAntes)}</span></div>
   <div class="kpi"><div class="big num">${vbrl(u, t.saldo)}</div><span>total do mês</span></div></div>
   ${tabelaDias(dias, true)}<p class="note">Toque num dia para corrigir os horários ou abonar (atestado, folga combinada, feriado).</p>`;
 }
@@ -510,13 +510,13 @@ function baixarCsv() {
   let linhas;
   if (!selU) {
     const n = v => v.toFixed(2).replace('.', ',');
-    linhas = [['Funcionário', 'Salário', 'Dias trabalhados', 'Faltas', 'Atraso', 'Extra 50%', 'Extra 100%', 'Horas a menos', 'Valor extra 50%', 'Valor extra 100%', 'Desconto horas', 'Desconto faltas', 'Total', 'Dias sem saída']];
-    for (const { u, t } of calcTodos()) linhas.push([u.nome, n(t.salario), t.trabalhados, t.faltas, hmin(t.atraso), hmin(t.extra), hmin(t.extra100), hmin(t.desc), n(t.vExtra50), n(t.vExtra100), n(t.vDesc), n(t.vFaltas), n(t.saldo), t.incompletos]);
+    linhas = [['Funcionário', 'Salário', 'Dias trabalhados', 'Faltas', 'Atraso', 'Extra 50%', 'Extra 100%', 'Saiu antes', 'Valor extra 50%', 'Valor extra 100%', 'Desconto atraso', 'Desconto saída antes', 'Desconto faltas', 'Total', 'Dias sem saída']];
+    for (const { u, t } of calcTodos()) linhas.push([u.nome, n(t.salario), t.trabalhados, t.faltas, hmin(t.atraso), hmin(t.extra), hmin(t.extra100), hmin(t.saiuAntes), n(t.vExtra50), n(t.vExtra100), n(t.vAtraso), n(t.vSaiuAntes), n(t.vFaltas), n(t.saldo), t.incompletos]);
   } else {
     const u = equipe.find(x => x.id === selU);
     const { dias } = calcMes(u, mesR, regsMes[u.id] || {}, geral);
-    linhas = [['Dia', 'Entrada', 'Saída janta', 'Volta janta', 'Saída', 'Trabalhado', 'Atraso', 'Extra 50%', 'Extra 100%', 'Horas a menos', 'Situação']];
-    for (const r of dias.filter(r => !r.futuro && !r.antes)) linhas.push([r.dia.split('-').reverse().join('/'), ...TIPOS.map(t => hm(r.M[t])), hmin(r.trab || 0), hmin(r.atraso || 0), hmin(r.extra || 0), hmin(r.extra100 || 0), hmin(r.desc || 0), r.status]);
+    linhas = [['Dia', 'Entrada', 'Saída janta', 'Volta janta', 'Saída', 'Trabalhado', 'Atraso', 'Extra 50%', 'Extra 100%', 'Saiu antes', 'Situação']];
+    for (const r of dias.filter(r => !r.futuro && !r.antes)) linhas.push([r.dia.split('-').reverse().join('/'), ...TIPOS.map(t => hm(r.M[t])), hmin(r.trab || 0), hmin(r.atraso || 0), hmin(r.extra || 0), hmin(r.extra100 || 0), hmin(r.saiuAntes || 0), r.status]);
   }
   const csv = '﻿' + linhas.map(l => l.map(q).join(';')).join('\r\n');
   const a = document.createElement('a');
@@ -541,6 +541,19 @@ function abreAjuste(uid, dia) {
   <div class="fact"><button class="btn">Salvar</button><button type="button" class="btn g" id="ajX">Cancelar</button>${reg ? '<button type="button" class="btn g" id="ajZera" style="color:var(--bad)">Zerar o dia</button>' : ''}</div></form>`;
   $('#modal').classList.remove('hide');
 }
+function abreAtestado(uid) {
+  const u = equipe.find(x => x.id === uid); aj = null;
+  $('#sheet').innerHTML = `<h3>Abonar dias · ${esc(u.nome)}</h3>
+  <p class="mut">Para atestado médico, folga combinada ou outro motivo. Os dias abonados não contam falta, atraso nem desconto.</p>
+  <form id="fAtest"><div class="grid2"><div><label for="atD">A partir do dia</label><input type="date" id="atD" required value="${dstr(new Date())}"></div>
+  <div><label for="atN">Quantos dias</label><input type="number" id="atN" min="1" max="60" value="1" required></div></div>
+  <label for="atM">Motivo</label><input id="atM" value="Atestado médico" required>
+  <div class="msg err" id="atMsg"></div>
+  <div class="fact"><button class="btn">Abonar</button><button type="button" class="btn g" id="ajX">Cancelar</button></div></form>`;
+  $('#sheet').dataset.uid = uid;
+  $('#modal').classList.remove('hide');
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-atest]'); if (b) abreAtestado(b.dataset.atest); });
 const fechaModal = () => { $('#modal').classList.add('hide'); aj = null; };
 $('#modal').addEventListener('click', async e => {
   if (e.target.id === 'modal' || e.target.id === 'ajX') return fechaModal();
@@ -562,6 +575,22 @@ $('#rHoje').addEventListener('click', async e => {
   abreAjuste(b.dataset.corr, b.dataset.dia);
 });
 $('#sheet').addEventListener('submit', async e => {
+  if (e.target.id === 'fAtest') {
+    e.preventDefault();
+    const uid = $('#sheet').dataset.uid, ini = $('#atD').value, n = Math.min(60, Math.max(1, +$('#atN').value || 1)), mot = $('#atM').value.trim() || 'Abonado';
+    if (!ini) return;
+    const b = e.target.querySelector('.btn'); b.disabled = true;
+    try {
+      for (let i = 0; i < n; i++) {
+        const dia = dstr(addD(pD(ini), i));
+        await setDoc(doc(db, 'dias', uid + '_' + dia), { uid, dia, mes: dia.slice(0, 7), abono: { motivo: mot, por: perfil.id } }, { merge: true });
+        if (regsMes[uid]?.[dia]) regsMes[uid][dia].abono = { motivo: mot };
+      }
+      fechaModal(); aviso(`${n} dia${n > 1 ? 's' : ''} abonado${n > 1 ? 's' : ''}: ${mot}.`);
+      if (tabR === 'mes') renderMes(); else if (tabR === 'plan') renderPlan();
+    } catch (err) { b.disabled = false; $('#atMsg').textContent = erroFb(err); }
+    return;
+  }
   if (e.target.id !== 'fAj') return; e.preventDefault();
   const { u, dia, reg } = aj; const base = pD(dia);
   const refMin = tmin($('#aj_entrada').value || u.entrada);
@@ -626,7 +655,7 @@ function renderEquipe() {
   <div class="fact"><button class="btn">${u ? 'Salvar alterações' : 'Cadastrar'}</button>${u ? '<button type="button" class="btn g" id="qCanc">Cancelar</button>' : ''}</div></form>
   <div class="list">${[...equipe].filter(x => (x.papel === 'func' || x.papel === 'rh') && !x.apagado).sort((a, b) => (a.ativo === false) - (b.ativo === false) || a.nome.localeCompare(b.nome)).map(x => `<div class="row"><div><h3>${esc(x.nome)} ${x.papel === 'rh' ? '<span class="pill p-int">RH</span>' : ''} ${x.ativo === false ? '<span class="pill p-off">desativado</span>' : ''}</h3>
     <div class="sub">Usuário: ${esc(x.usuario)} · ${esc(x.entrada)}–${esc(x.saida)} · folga: ${(x.folgas || []).map(i => DSEM[i]).join(', ') || 'nenhuma'} · celular: ${x.device ? 'vinculado' : 'livre (vincula no próximo login)'}</div></div>
-    <div class="fact" style="margin:0"><button class="btn g sm" data-ed="${esc(x.id)}">Editar</button>${x.papel !== 'rh' ? `<button class="btn g sm" data-dev="${esc(x.id)}">Liberar novo celular</button>` : ''}${x.id !== perfil.id ? `<button class="btn g sm" data-at="${esc(x.id)}">${x.ativo === false ? 'Reativar' : 'Desativar'}</button><button class="btn g sm" style="color:var(--bad)" data-del="${esc(x.id)}">Apagar</button>` : ''}</div></div>`).join('')}</div>
+    <div class="fact" style="margin:0"><button class="btn g sm" data-ed="${esc(x.id)}">Editar</button>${x.papel !== 'rh' ? `<button class="btn g sm" data-atest="${esc(x.id)}">Atestado</button><button class="btn g sm" data-dev="${esc(x.id)}">Liberar novo celular</button>` : ''}${x.id !== perfil.id ? `<button class="btn g sm" data-at="${esc(x.id)}">${x.ativo === false ? 'Reativar' : 'Desativar'}</button><button class="btn g sm" style="color:var(--bad)" data-del="${esc(x.id)}">Apagar</button>` : ''}</div></div>`).join('')}</div>
   <p class="note">Esqueceu a senha? Apague o cadastro e crie de novo com outro nome de usuário (ex.: joao.silva2).</p>`;
 }
 $('#rEquipe').addEventListener('click', async e => {
