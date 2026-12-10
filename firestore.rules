@@ -68,6 +68,20 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Pedidos de correção: o funcionário avisa que esqueceu de bater; o RH aprova
+    match /pedidos/{id} {
+      allow get, list: if isRH() || (signed() && resource.data.uid == request.auth.uid);
+      allow create: if isAtivo()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'pendente'
+        && request.resource.data.keys().hasOnly(['uid', 'nome', 'dia', 'tipo', 'hora', 'motivo', 'status', 'criado'])
+        && request.resource.data.tipo in ['entrada', 'saida_janta', 'volta_janta', 'saida']
+        && request.resource.data.dia.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && request.resource.data.hora.matches('[0-9]{2}:[0-9]{2}')
+        && request.resource.data.motivo.size() <= 200;
+      allow update, delete: if isRH();
+    }
+
     // Um documento por funcionário por dia: id = <uid>_<AAAA-MM-DD>
     match /dias/{id} {
       allow get: if isRH() || (signed() && id.matches(request.auth.uid + '_[0-9]{4}-[0-9]{2}-[0-9]{2}'));

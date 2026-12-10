@@ -96,3 +96,4 @@ tfoot td{font-weight:700;border-top:2px solid var(--line)}
 table.plan td,table.plan th{white-space:nowrap}
 .ferbox{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px;padding:14px 16px}
 .ferbox b{display:block}.ferbox span{color:var(--mut);font-size:14px}.ferbox.on{border-color:var(--gold);background:#2a2a3d}
+.pedlist{margin-top:8px;font-size:15px}.pedlist .mk{padding:8px 0}

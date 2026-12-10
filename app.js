@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1796932615";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, calcDia, calcMes, distancia } from "./calc.js?v=1796932615";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1796944920";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, calcDia, calcMes, distancia } from "./calc.js?v=1796944920";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -202,7 +202,7 @@ onAuthStateChanged(auth, async user => {
 });
 
 // ================= FUNCIONÁRIO =================
-let aberto = null, local = null, watchId = null;
+let aberto = null, local = null, watchId = null, meusPedidos = [];
 tabs($('#tabsF'), { bater: '#fBater', meu: '#fMeu', conta: '#fConta' }, t => { if (t === 'meu') meuCartao(); if (t === 'conta') minhaConta(); });
 
 async function iniciaFunc() {
@@ -213,6 +213,10 @@ async function iniciaFunc() {
   if (!perfil.device && DEVICE) {
     try { await updateDoc(doc(db, 'users', perfil.id), { device: DEVICE }); perfil.device = DEVICE; } catch (e) { }
   }
+  subs.push(onSnapshot(query(collection(db, 'pedidos'), where('uid', '==', perfil.id)), s => {
+    meusPedidos = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.criado || 0) - (a.criado || 0)).filter(p => p.status === 'pendente' || Date.now() - (p.criado || 0) < 7 * 86400e3);
+    renderPunch();
+  }, () => { }));
   subs.push(onSnapshot(doc(db, 'users', perfil.id), s => { if (s.exists()) { perfil = { id: s.id, ...s.data() }; renderPunch(); } }));
   subs.push(onSnapshot(doc(db, 'config', 'geral'), s => { if (s.exists()) { geral = { ...GERAL_PADRAO, ...s.data() }; temGeral = true; renderPunch(); } }));
   iniciaGps();
@@ -281,10 +285,33 @@ function renderPunch() {
       return `<div class="passo4 espera"><span class="n">${i + 1}</span><span class="nm">${NOMES[t]}</span><b class="num">--:--</b></div>`;
     }).join('')}</div>
     ${!ops.length ? '<p class="msg okt">Jornada encerrada. Bom descanso!</p>' : ops.includes('saida') && ops.includes('saida_janta') ? '<p class="note">Sem janta hoje? Pode tocar direto em Saída.</p>' : ''}
-    <div class="msg" id="pMsg"></div>`;
+    <div class="msg" id="pMsg"></div>
+    <button class="link" id="bEsqueci2">Esqueci de bater o ponto</button>
+    ${meusPedidos.length ? `<div class="pedlist"><b>Seus pedidos de correção</b>${meusPedidos.slice(0, 5).map(p => `<div class="mk"><span>${dBr(p.dia)} · ${CURTO[p.tipo]} <b class="num">${esc(p.hora)}</b></span><span class="pill ${p.status === 'aprovado' ? 'p-on' : p.status === 'recusado' ? 'p-bad' : 'p-int'}">${p.status === 'aprovado' ? 'Aprovado' : p.status === 'recusado' ? 'Recusado' : 'Aguardando RH'}</span></div>`).join('')}</div>` : ''}`;
 }
 
+function abreEsqueci() {
+  const hoje = new Date();
+  $('#sheet').innerHTML = `<h3>Esqueci de bater o ponto</h3>
+  <p class="mut">Informe o horário certo. O RH vai conferir e aprovar.</p>
+  <form id="fEsq"><label for="eqD">Dia do turno (o dia em que você entrou)</label><select id="eqD">${[0, 1, 2, 3, 4, 5, 6].map(i => { const d = dstr(addD(hoje, -i)); return `<option value="${d}">${i === 0 ? 'Hoje' : i === 1 ? 'Ontem' : ''} ${dBr(d)}</option>`; }).join('')}</select>
+  <label for="eqT">Qual ponto você esqueceu?</label><select id="eqT">${TIPOS.map(t => `<option value="${t}">${NOMES[t]}</option>`).join('')}</select>
+  <label for="eqH">Horário certo</label><input id="eqH" type="time" required>
+  <label for="eqM">Motivo (opcional)</label><input id="eqM" maxlength="200" placeholder="ex.: celular descarregou">
+  <div class="msg err" id="eqMsg"></div>
+  <div class="fact"><button class="btn">Enviar para o RH</button><button type="button" class="btn g" id="ajX">Cancelar</button></div></form>`;
+  $('#modal').classList.remove('hide');
+}
+$('#sheet').addEventListener('submit', async e => {
+  if (e.target.id !== 'fEsq') return; e.preventDefault();
+  const b = e.target.querySelector('.btn'); b.disabled = true;
+  try {
+    await setDoc(doc(collection(db, 'pedidos')), { uid: perfil.id, nome: perfil.nome, dia: $('#eqD').value, tipo: $('#eqT').value, hora: $('#eqH').value, motivo: $('#eqM').value.trim().slice(0, 200), status: 'pendente', criado: Date.now() });
+    fechaModal(); const m = $('#pMsg'); if (m) { m.className = 'msg okt'; m.textContent = 'Pedido enviado. Aguarde o RH aprovar.'; }
+  } catch (err) { b.disabled = false; $('#eqMsg').textContent = erroFb(err); }
+});
 $('#punch').addEventListener('click', async e => {
+  if (e.target.id === 'bEsqueci2') return abreEsqueci();
   const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
   const tipo = b.dataset.a; const m = $('#pMsg');
   if (!local || local.erro || Date.now() - local.em > 60000) { m.className = 'msg err'; m.textContent = 'Atualizando sua localização, tente em alguns segundos.'; iniciaGps(); return; }
@@ -358,7 +385,7 @@ function tabelaDias(dias, rh) {
 }
 
 // ================= RH =================
-let equipe = [], tabR = 'hoje', hojeRegs = [];
+let equipe = [], tabR = 'hoje', hojeRegs = [], pedidos = [];
 tabs($('#tabsR'), { hoje: '#rHoje', mes: '#rMes', plan: '#rPlan', equipe: '#rEquipe', config: '#rConfig' }, t => { tabR = t; renderRH(); });
 
 function iniciaRH() {
@@ -367,6 +394,7 @@ function iniciaRH() {
   getDoc(doc(db, 'config', 'codigoRH')).then(s => { if (!s.exists() && !s.metadata.fromCache) setDoc(doc(db, 'config', 'codigoRH'), { codigo: '8124' }); }).catch(() => { });
   subs.push(onSnapshot(collection(db, 'users'), s => { equipe = s.docs.map(d => ({ id: d.id, ...d.data() })); if (tabR !== 'config' && !editando()) renderRH(); }, e => aviso(erroFb(e))));
   subs.push(onSnapshot(doc(db, 'config', 'geral'), s => { if (s.exists()) { geral = { ...GERAL_PADRAO, ...s.data() }; temGeral = true; } }));
+  subs.push(onSnapshot(query(collection(db, 'pedidos'), where('status', '==', 'pendente')), s => { pedidos = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.criado || 0) - (b.criado || 0)); if (tabR === 'hoje') renderHoje(); }, () => { }));
   const hoje = dstr(new Date()), ontem = dstr(addD(new Date(), -1));
   subs.push(onSnapshot(query(collection(db, 'dias'), where('dia', 'in', [ontem, hoje])), s => { hojeRegs = s.docs.map(d => d.data()); if (tabR === 'hoje') renderHoje(); }));
   if (!temGeral) aviso('Primeiro passo: vá em Configurações e cadastre o local da espetaria (estando lá).');
@@ -406,7 +434,11 @@ function renderHoje() {
   const ord = { on: 0, int: 1, bad: 2, off: 3 }; linhas.sort((a, b) => ord[a.k] - ord[b.k]);
   const n = k => linhas.filter(x => x.k === k).length;
   const ferHoje = !!feriadoDe(geral, hoje);
-  $('#rHoje').innerHTML = `<div class="card ferbox ${ferHoje ? 'on' : ''}"><div><b>${ferHoje ? 'Hoje está marcado como feriado' : 'Hoje é feriado?'}</b><span>${ferHoje ? 'Quem trabalhar recebe as horas com 100% a mais. Quem não vier não leva falta.' : 'Se for, toque no botão: as horas de hoje passam a valer 100% a mais.'}</span></div><button class="btn ${ferHoje ? 'g' : ''} sm" id="bFerHoje">${ferHoje ? 'Desmarcar' : 'Marcar hoje como feriado'}</button></div>
+  const pedHtml = pedidos.length ? `<div class="card" style="margin-bottom:14px;border-color:var(--gold)"><h3>Esqueceram de bater o ponto (${pedidos.length})</h3>
+    ${pedidos.map(p => `<div class="row" style="margin-top:10px"><div><h3>${esc(p.nome)}</h3><div class="sub">${dBr(p.dia)} · ${NOMES[p.tipo] || ''} às <b class="num">${esc(p.hora)}</b>${p.motivo ? ' · ' + esc(p.motivo) : ''}</div></div>
+    <div class="fact" style="margin:0"><button class="btn sm" data-papr="${esc(p.id)}">Aprovar</button><button class="btn g sm" data-prec="${esc(p.id)}">Recusar</button></div></div>`).join('')}
+    <p class="note">Ao aprovar, o horário entra no cartão marcado como "ajustado".</p></div>` : '';
+  $('#rHoje').innerHTML = pedHtml + `<div class="card ferbox ${ferHoje ? 'on' : ''}"><div><b>${ferHoje ? 'Hoje está marcado como feriado' : 'Hoje é feriado?'}</b><span>${ferHoje ? 'Quem trabalhar recebe as horas com 100% a mais. Quem não vier não leva falta.' : 'Se for, toque no botão: as horas de hoje passam a valer 100% a mais.'}</span></div><button class="btn ${ferHoje ? 'g' : ''} sm" id="bFerHoje">${ferHoje ? 'Desmarcar' : 'Marcar hoje como feriado'}</button></div>
   <div class="kpis"><div class="kpi"><div class="big">${n('on')}</div><span>trabalhando</span></div><div class="kpi"><div class="big">${n('int')}</div><span>na janta</span></div><div class="kpi"><div class="big">${n('bad')}</div><span>faltando / atrasados</span></div></div>
   <div class="list">${linhas.map(({ u, r, k, txt, dia }) => `<div class="row"><div><h3>${esc(u.nome)}</h3><div class="sub">${TIPOS.filter(t => r.M[t]).map(t => CURTO[t] + ' ' + hm(r.M[t])).join(' · ') || 'Horário ' + esc(u.entrada) + '–' + esc(u.saida)}${r.atraso ? ' · <b style="color:var(--bad)">atraso ' + hmin(r.atraso) + '</b>' : ''}</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pill p-${k}">${esc(txt)}</span><button class="btn g sm" data-corr="${esc(u.id)}" data-dia="${dia}">Corrigir</button><button class="btn g sm" data-atest="${esc(u.id)}">Atestado</button></div></div>`).join('')}</div>`;
 }
@@ -564,6 +596,23 @@ $('#modal').addEventListener('click', async e => {
   }
 });
 $('#rHoje').addEventListener('click', async e => {
+  const pa = e.target.dataset.papr, pr = e.target.dataset.prec;
+  if (pa || pr) {
+    const p = pedidos.find(x => x.id === (pa || pr)); if (!p) return;
+    e.target.disabled = true;
+    try {
+      if (pa) {
+        const u = equipe.find(x => x.id === p.uid) || {};
+        const base = pD(p.dia);
+        let min = tmin(p.hora); if (p.tipo !== 'entrada' && min < tmin(u.entrada || '17:00') - 120) min += 1440; // depois da meia-noite
+        const ts = Timestamp.fromDate(new Date(base.getFullYear(), base.getMonth(), base.getDate(), 0, min));
+        await setDoc(doc(db, 'dias', p.uid + '_' + p.dia), { uid: p.uid, dia: p.dia, mes: p.dia.slice(0, 7), marcas: { [p.tipo]: { ts, ajuste: true, por: perfil.id, pedido: p.id } } }, { merge: true });
+      }
+      await updateDoc(doc(db, 'pedidos', p.id), { status: pa ? 'aprovado' : 'recusado', por: perfil.id, respondido: Date.now() });
+      aviso(pa ? `Horário de ${p.nome.split(' ')[0]} lançado no cartão.` : 'Pedido recusado.');
+    } catch (err) { e.target.disabled = false; aviso(erroFb(err)); }
+    return;
+  }
   if (e.target.id === 'bFerHoje') {
     const hoje = dstr(new Date()); e.target.disabled = true;
     try { await marcaFeriado(hoje, !feriadoDe(geral, hoje)); renderHoje(); } catch (err) { e.target.disabled = false; aviso(erroFb(err)); }
