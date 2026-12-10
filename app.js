@@ -2,7 +2,7 @@ import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, calcDia, calcMes, distancia } from "./calc.js";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, tmin, GERAL_PADRAO, calcDia, calcMes, distancia } from "./calc.js";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -349,7 +349,7 @@ function tabelaDias(dias, rh) {
     <td class="num">${dBr(r.dia)}</td>${TIPOS.map(t => `<td class="num">${hm(r.M?.[t])}</td>`).join('')}
     <td class="r num">${r.trab ? hmin(r.trab) : ''}</td><td class="r num">${r.atraso ? hmin(r.atraso) : ''}</td><td class="r num">${r.extra ? hmin(r.extra) : ''}</td>${rh ? `<td class="r num">${r.desc ? hmin(r.desc) : ''}</td>` : ''}
     <td>${st(r)}${r.ajuste ? ' <span class="pill p-int">ajustado</span>' : ''}${r.abono?.motivo ? ' <span class="mut" style="font-size:13px">' + esc(r.abono.motivo) + '</span>' : ''}</td></tr>`).join('');
-  return `<div class="scroll"><table><thead><tr><th>Dia</th><th>Entrada</th><th>Saída janta</th><th>Volta janta</th><th>Saída</th><th class="r">Trabalhado</th><th class="r">Atraso</th><th class="r">Extra</th>${rh ? '<th class="r">Desconto</th>' : ''}<th>Situação</th></tr></thead><tbody>${rows || `<tr><td colspan="10" class="mut">Nenhum dia neste mês.</td></tr>`}</tbody></table></div>`;
+  return `<div class="scroll"><table><thead><tr><th>Dia</th><th>Entrada</th><th>Saída janta</th><th>Volta janta</th><th>Saída</th><th class="r">Trabalhado</th><th class="r">Atraso</th><th class="r">Extra</th>${rh ? '<th class="r">Horas a menos</th>' : ''}<th>Situação</th></tr></thead><tbody>${rows || `<tr><td colspan="10" class="mut">Nenhum dia neste mês.</td></tr>`}</tbody></table></div>`;
 }
 
 // ================= RH =================
@@ -368,7 +368,7 @@ function iniciaRH() {
   renderRH();
 }
 const editando = () => { const a = document.activeElement; return a && /INPUT|SELECT/.test(a.tagName) && a.closest('#rEquipe,#rConfig,#sheet'); };
-const funcs = () => equipe.filter(u => u.papel === 'func' || (u.papel === 'rh' && u.salario > 0)).sort((a, b) => a.nome.localeCompare(b.nome));
+const funcs = () => equipe.filter(u => u.papel === 'func').sort((a, b) => a.nome.localeCompare(b.nome));
 
 function renderRH() {
   if (tabR === 'hoje') renderHoje(); else if (tabR === 'mes') renderMes(); else if (tabR === 'equipe') renderEquipe(); else renderConfig();
@@ -426,19 +426,18 @@ function desenhaMes() {
   const head = `<div class="printhead"><h2>Espetaria do Chef – Cartão de ponto</h2><p>${esc(nomeMes(mesR))}</p></div>`;
   if (!selU) {
     const all = calcTodos();
-    const tot = all.reduce((a, x) => (a.e += x.t.vExtra, a.d += x.t.vDesc + x.t.vFaltas, a), { e: 0, d: 0 });
-    $('#rOut').innerHTML = head + `<div class="kpis"><div class="kpi"><div class="big num">${brl(tot.e)}</div><span>em horas extras</span></div><div class="kpi"><div class="big num">${brl(tot.d)}</div><span>em descontos</span></div></div>
-    <div class="scroll"><table><thead><tr><th>Funcionário</th><th class="r">Dias</th><th class="r">Faltas</th><th class="r">Atraso</th><th class="r">H. extra</th><th class="r">Desc. horas</th><th class="r">Valor extras</th><th class="r">Desc. atrasos</th><th class="r">Desc. faltas</th><th class="r">Saldo</th><th>Pendências</th></tr></thead>
-    <tbody>${all.map(({ u, t }) => `<tr class="click" data-u="${esc(u.id)}"><td>${esc(u.nome)}</td><td class="r">${t.trabalhados}</td><td class="r">${t.faltas}</td><td class="r num">${hmin(t.atraso)}</td><td class="r num">${hmin(t.extra)}</td><td class="r num">${hmin(t.desc)}</td><td class="r num">${brl(t.vExtra)}</td><td class="r num">-${brl(t.vDesc)}</td><td class="r num">-${brl(t.vFaltas)}</td><td class="r num"><b>${brl(t.saldo)}</b></td><td>${t.incompletos ? `<span class="pill p-bad">${t.incompletos} incompleto${t.incompletos > 1 ? 's' : ''}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
-    <p class="note">Toque num funcionário para ver o cartão dia a dia, corrigir marcações ou abonar faltas. Valor da hora = salário ÷ ${geral.divisor}; extra com ${geral.pct}% a mais; falta = 1/30 do salário; tolerância de ${geral.tol} min por dia. Não inclui adicional noturno nem perda do DSR: confira com o contador.</p>`;
+    const tot = all.reduce((a, x) => (a.f += x.t.faltas, a.at += x.t.atraso, a.ex += x.t.extra, a), { f: 0, at: 0, ex: 0 });
+    $('#rOut').innerHTML = head + `<div class="kpis"><div class="kpi"><div class="big">${tot.f}</div><span>faltas no mês</span></div><div class="kpi"><div class="big num">${hmin(tot.at)}</div><span>de atrasos</span></div><div class="kpi"><div class="big num">${hmin(tot.ex)}</div><span>de horas extras</span></div></div>
+    <div class="scroll"><table><thead><tr><th>Funcionário</th><th class="r">Dias</th><th class="r">Faltas</th><th class="r">Atraso</th><th class="r">H. extra</th><th class="r">Horas a menos</th><th>Pendências</th></tr></thead>
+    <tbody>${all.map(({ u, t }) => `<tr class="click" data-u="${esc(u.id)}"><td>${esc(u.nome)}</td><td class="r">${t.trabalhados}</td><td class="r">${t.faltas}</td><td class="r num">${hmin(t.atraso)}</td><td class="r num">${hmin(t.extra)}</td><td class="r num">${hmin(t.desc)}</td><td>${t.incompletos ? `<span class="pill p-bad">${t.incompletos} sem saída</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    <p class="note">Toque num funcionário para ver o cartão dia a dia, corrigir marcações ou abonar faltas. Tolerância de ${geral.tol} min por dia.</p>`;
     return;
   }
   const u = equipe.find(x => x.id === selU); if (!u) return;
   const { dias, t } = calcMes(u, mesR, regsMes[u.id] || {}, geral);
-  $('#rOut').innerHTML = head + `<h3 style="margin-bottom:10px">${esc(u.nome)} <span class="mut" style="font:16px Archivo">· ${esc(u.entrada)}–${esc(u.saida)} · salário ${brl(+u.salario)}</span></h3>
-  <div class="kpis"><div class="kpi"><div class="big">${t.faltas}</div><span>faltas (-${brl(t.vFaltas)})</span></div><div class="kpi"><div class="big num">${hmin(t.atraso)}</div><span>atraso</span></div>
-  <div class="kpi"><div class="big num">${hmin(t.extra)}</div><span>extra (+${brl(t.vExtra)})</span></div><div class="kpi"><div class="big num">${hmin(t.desc)}</div><span>a descontar (-${brl(t.vDesc)})</span></div>
-  <div class="kpi"><div class="big num">${brl(t.saldo)}</div><span>saldo do mês</span></div></div>
+  $('#rOut').innerHTML = head + `<h3 style="margin-bottom:10px">${esc(u.nome)} <span class="mut" style="font:16px Archivo">· ${esc(u.entrada)}–${esc(u.saida)}</span></h3>
+  <div class="kpis"><div class="kpi"><div class="big">${t.trabalhados}</div><span>dias trabalhados</span></div><div class="kpi"><div class="big">${t.faltas}</div><span>faltas</span></div><div class="kpi"><div class="big num">${hmin(t.atraso)}</div><span>atraso</span></div>
+  <div class="kpi"><div class="big num">${hmin(t.extra)}</div><span>hora extra</span></div><div class="kpi"><div class="big num">${hmin(t.desc)}</div><span>horas a menos</span></div></div>
   ${tabelaDias(dias, true)}<p class="note">Toque num dia para corrigir os horários ou abonar (atestado, folga combinada, feriado).</p>`;
 }
 $('#rMes').addEventListener('click', e => {
@@ -449,12 +448,12 @@ function baixarCsv() {
   const q = v => '"' + String(v).replace(/"/g, '""') + '"';
   let linhas;
   if (!selU) {
-    linhas = [['Funcionário', 'Dias trabalhados', 'Faltas', 'Atraso', 'Horas extras', 'Horas a descontar', 'Valor extras', 'Desconto atrasos', 'Desconto faltas', 'Saldo']];
-    for (const { u, t } of calcTodos()) linhas.push([u.nome, t.trabalhados, t.faltas, hmin(t.atraso), hmin(t.extra), hmin(t.desc), t.vExtra.toFixed(2).replace('.', ','), t.vDesc.toFixed(2).replace('.', ','), t.vFaltas.toFixed(2).replace('.', ','), t.saldo.toFixed(2).replace('.', ',')]);
+    linhas = [['Funcionário', 'Dias trabalhados', 'Faltas', 'Atraso', 'Horas extras', 'Horas a menos', 'Dias sem saída']];
+    for (const { u, t } of calcTodos()) linhas.push([u.nome, t.trabalhados, t.faltas, hmin(t.atraso), hmin(t.extra), hmin(t.desc), t.incompletos]);
   } else {
     const u = equipe.find(x => x.id === selU);
     const { dias } = calcMes(u, mesR, regsMes[u.id] || {}, geral);
-    linhas = [['Dia', 'Entrada', 'Saída janta', 'Volta janta', 'Saída', 'Trabalhado', 'Atraso', 'Extra', 'Desconto', 'Situação']];
+    linhas = [['Dia', 'Entrada', 'Saída janta', 'Volta janta', 'Saída', 'Trabalhado', 'Atraso', 'Extra', 'Horas a menos', 'Situação']];
     for (const r of dias.filter(r => !r.futuro && !r.antes)) linhas.push([r.dia.split('-').reverse().join('/'), ...TIPOS.map(t => hm(r.M[t])), hmin(r.trab || 0), hmin(r.atraso || 0), hmin(r.extra || 0), hmin(r.desc || 0), r.status]);
   }
   const csv = '﻿' + linhas.map(l => l.map(q).join(';')).join('\r\n');
@@ -531,7 +530,6 @@ function renderEquipe() {
     <div><label for="qNome">Nome completo</label><input id="qNome" required value="${v('nome')}"></div>
     ${u ? `<div><label>Usuário de acesso</label><input value="${v('usuario')}" disabled></div>` : `<div><label for="qUser">Usuário ou e-mail (para entrar)</label><input id="qUser" autocapitalize="none" required placeholder="joao.silva"></div>
     <div><label for="qSenha">Senha provisória (mínimo 6)</label><input id="qSenha" minlength="6" required placeholder="ex.: 123456"></div>`}
-    <div><label for="qSal">Salário mensal (R$)</label><input id="qSal" type="number" min="0" step="0.01" value="${v('salario', '')}"></div>
     <div><label for="qE">Horário de entrada</label><input id="qE" type="time" required value="${v('entrada', '17:00')}"></div>
     <div><label for="qS">Horário de saída</label><input id="qS" type="time" required value="${v('saida', '23:30')}"></div>
     <div><label for="qI">Intervalo da janta (minutos)</label><input id="qI" type="number" min="0" max="180" value="${v('intervalo', 60)}"></div>
@@ -542,7 +540,7 @@ function renderEquipe() {
   <div class="msg err" id="qMsg"></div>
   <div class="fact"><button class="btn">${u ? 'Salvar alterações' : 'Cadastrar'}</button>${u ? '<button type="button" class="btn g" id="qCanc">Cancelar</button>' : ''}</div></form>
   <div class="list">${[...equipe].filter(x => x.papel === 'func' || x.papel === 'rh').sort((a, b) => (a.ativo === false) - (b.ativo === false) || a.nome.localeCompare(b.nome)).map(x => `<div class="row"><div><h3>${esc(x.nome)} ${x.papel === 'rh' ? '<span class="pill p-int">RH</span>' : ''} ${x.ativo === false ? '<span class="pill p-off">desativado</span>' : ''}</h3>
-    <div class="sub">Usuário: ${esc(x.usuario)} · ${esc(x.entrada)}–${esc(x.saida)} · folga: ${(x.folgas || []).map(i => DSEM[i]).join(', ') || 'nenhuma'}${x.salario ? ' · ' + brl(+x.salario) : ''} · celular: ${x.device ? 'vinculado' : 'livre (vincula no próximo login)'}</div></div>
+    <div class="sub">Usuário: ${esc(x.usuario)} · ${esc(x.entrada)}–${esc(x.saida)} · folga: ${(x.folgas || []).map(i => DSEM[i]).join(', ') || 'nenhuma'} · celular: ${x.device ? 'vinculado' : 'livre (vincula no próximo login)'}</div></div>
     <div class="fact" style="margin:0"><button class="btn g sm" data-ed="${esc(x.id)}">Editar</button>${x.papel !== 'rh' ? `<button class="btn g sm" data-dev="${esc(x.id)}">Liberar novo celular</button>` : ''}${x.id !== perfil.id ? `<button class="btn g sm" data-at="${esc(x.id)}">${x.ativo === false ? 'Reativar' : 'Desativar'}</button>` : ''}</div></div>`).join('')}</div>
   <p class="note">Esqueceu a senha? Quem tem e-mail usa "Esqueci a senha" no login. Quem entra só com usuário: desative o cadastro e crie um novo usuário.</p>`;
 }
@@ -576,7 +574,7 @@ $('#rEquipe').addEventListener('submit', async e => {
   e.preventDefault(); const m = $('#qMsg'); m.textContent = '';
   const b = e.target.querySelector('.btn'); b.disabled = true;
   const dados = {
-    nome: $('#qNome').value.trim(), salario: +$('#qSal').value || 0, entrada: $('#qE').value, saida: $('#qS').value,
+    nome: $('#qNome').value.trim(), entrada: $('#qE').value, saida: $('#qS').value,
     intervalo: +$('#qI').value || 0, inicio: $('#qIni').value || dstr(new Date()), papel: $('#qPap').value,
     folgas: [...document.querySelectorAll('input[name=fg]:checked')].map(x => +x.value)
   };
@@ -604,9 +602,8 @@ function renderConfig() {
   <div class="fact"><button type="button" class="btn g" id="gAqui">Usar a localização deste celular</button>${g.lat != null ? `<a class="btn g" style="text-decoration:none;display:inline-flex;align-items:center" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${+g.lat},${+g.lng}">Ver no mapa</a>` : ''}</div>
   <div class="grid2"><div><label for="gRaio">Raio permitido (metros)</label><input id="gRaio" type="number" min="20" max="1000" value="${g.raio}"></div>
   <div><label for="gTol">Tolerância por dia (minutos)</label><input id="gTol" type="number" min="0" max="30" value="${g.tol}"></div>
-  <div><label for="gDiv">Divisor do valor da hora</label><input id="gDiv" type="number" min="100" max="300" value="${g.divisor}"></div>
-  <div><label for="gPct">Acréscimo da hora extra (%)</label><input id="gPct" type="number" min="0" max="200" value="${g.pct}"></div></div>
-  <p class="note">Raio de 50 m: dentro do salão o GPS às vezes erra 20 a 40 m; se alguém não conseguir bater, peça para ir perto da porta. Divisor 220 = jornada de 44 h semanais. Tolerância da CLT: até 10 min por dia.</p>
+</div>
+  <p class="note">Raio de 50 m: dentro do salão o GPS às vezes erra 20 a 40 m; se alguém não conseguir bater, peça para ir perto da porta. Tolerância da CLT: até 10 min por dia.</p>
   <div class="msg" id="gMsg"></div><button class="btn full">Salvar configurações</button></form>
   <form class="card" id="fCod" style="max-width:640px;margin-top:16px"><h3>Código do RH</h3>
   <p class="mut">Quem abrir o link do RH sem cadastro precisa deste código para se cadastrar. Passe só para quem cuida do RH.</p>
@@ -635,7 +632,7 @@ $('#rConfig').addEventListener('submit', async e => {
   const m = $('#gMsg');
   const lat = parseFloat($('#gLat').value.replace(',', '.')), lng = parseFloat($('#gLng').value.replace(',', '.'));
   if (!isFinite(lat) || !isFinite(lng)) { m.className = 'msg err'; m.textContent = 'Latitude e longitude inválidas.'; return; }
-  const g = { lat, lng, cosLat: Math.cos(lat * Math.PI / 180), raio: +$("#gRaio").value || 50, tol: +$('#gTol').value || 0, divisor: +$('#gDiv').value || 220, pct: +$('#gPct').value || 0 };
+  const g = { lat, lng, cosLat: Math.cos(lat * Math.PI / 180), raio: +$("#gRaio").value || 50, tol: +$('#gTol').value || 0, divisor: geral.divisor || 220, pct: geral.pct ?? 50 };
   try { await setDoc(doc(db, 'config', 'geral'), g); geral = { ...GERAL_PADRAO, ...g }; temGeral = true; aviso(''); m.className = 'msg okt'; m.textContent = 'Configurações salvas.'; renderConfig(); }
   catch (err) { m.className = 'msg err'; m.textContent = erroFb(err); }
 });
