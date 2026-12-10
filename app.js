@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1796944920";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, calcDia, calcMes, distancia } from "./calc.js?v=1796944920";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1796945651";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, calcDia, calcMes, distancia } from "./calc.js?v=1796945651";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -495,9 +495,9 @@ function desenhaPlan() {
   const tot = L.reduce((a, { r }) => (a.trab += r.trab || 0, a.at += r.atraso || 0, a.e += r.extra || 0, a.e2 += r.extra100 || 0, a.d += r.saiuAntes || 0, a), { trab: 0, at: 0, e: 0, e2: 0, d: 0 });
   const st = r => r.falta ? '<span class="pill p-bad">Falta</span>' : r.status === 'Incompleto' ? '<span class="pill p-bad">Sem saída</span>' : `<span class="pill p-off">${esc(r.status)}</span>`;
   $('#pOut').innerHTML = `<div class="printhead"><h2>Espetaria do Chef – Registro de ponto</h2><p>${esc(nomeMes(mesR))}</p></div>
-  <div class="scroll"><table class="plan"><thead><tr><th>Dia</th><th>Funcionário</th><th>Entrada</th><th>Saída janta</th><th>Volta janta</th><th>Saída</th><th class="r">Trabalhado</th><th class="r">Atraso</th><th class="r">Extra 50%</th><th class="r">Extra 100%</th><th class="r">Saiu antes</th><th>Situação</th></tr></thead>
-  <tbody>${L.map(({ u, r }) => `<tr class="click ${r.falta ? 'falta' : ''}" data-pu="${esc(u.id)}" data-pd="${r.dia}"><td class="num">${dBr(r.dia)}${r.feriado ? ' <span class="pill p-int">feriado</span>' : ''}</td><td>${esc(u.nome)}</td>${TIPOS.map(t => `<td class="num">${hm(r.M?.[t])}</td>`).join('')}<td class="r num">${r.trab ? hmin(r.trab) : ''}</td><td class="r num">${r.atraso ? hmin(r.atraso) : ''}</td><td class="r num">${r.extra ? hmin(r.extra) : ''}</td><td class="r num">${r.extra100 ? hmin(r.extra100) : ''}</td><td class="r num">${r.saiuAntes ? hmin(r.saiuAntes) : ''}</td><td>${st(r)}${r.ajuste ? ' <span class="pill p-int">ajustado</span>' : ''}</td></tr>`).join('') || '<tr><td colspan="12" class="mut">Nenhum ponto registrado neste mês.</td></tr>'}</tbody>
-  ${L.length ? `<tfoot><tr><td colspan="6">Total</td><td class="r num">${hmin(tot.trab)}</td><td class="r num">${hmin(tot.at)}</td><td class="r num">${hmin(tot.e)}</td><td class="r num">${hmin(tot.e2)}</td><td class="r num">${hmin(tot.d)}</td><td></td></tr></tfoot>` : ''}</table></div>
+  <div class="scroll"><table class="plan"><thead><tr><th>Dia</th><th>Funcionário</th><th>Entrada</th><th>Saída janta</th><th>Volta janta</th><th>Saída</th><th class="r">Trabalhado</th><th class="r">Atraso</th><th class="r">Extra 50%</th><th class="r">Extra 100%</th><th class="r">Saiu antes</th><th>Situação</th><th></th></tr></thead>
+  <tbody>${L.map(({ u, r }) => `<tr class="click ${r.falta ? 'falta' : ''}" data-pu="${esc(u.id)}" data-pd="${r.dia}"><td class="num">${dBr(r.dia)}${r.feriado ? ' <span class="pill p-int">feriado</span>' : ''}</td><td>${esc(u.nome)}</td>${TIPOS.map(t => `<td class="num">${hm(r.M?.[t])}</td>`).join('')}<td class="r num">${r.trab ? hmin(r.trab) : ''}</td><td class="r num">${r.atraso ? hmin(r.atraso) : ''}</td><td class="r num">${r.extra ? hmin(r.extra) : ''}</td><td class="r num">${r.extra100 ? hmin(r.extra100) : ''}</td><td class="r num">${r.saiuAntes ? hmin(r.saiuAntes) : ''}</td><td>${st(r)}${r.ajuste ? ' <span class="pill p-int">ajustado</span>' : ''}</td><td><button class="btn g sm">Editar</button></td></tr>`).join('') || '<tr><td colspan="13" class="mut">Nenhum ponto registrado neste mês.</td></tr>'}</tbody>
+  ${L.length ? `<tfoot><tr><td colspan="6">Total</td><td class="r num">${hmin(tot.trab)}</td><td class="r num">${hmin(tot.at)}</td><td class="r num">${hmin(tot.e)}</td><td class="r num">${hmin(tot.e2)}</td><td class="r num">${hmin(tot.d)}</td><td></td><td></td></tr></tfoot>` : ''}</table></div>
   <p class="note">Toque numa linha para corrigir os horários. Os valores em reais estão na aba Mês.</p>`;
 }
 $('#rPlan').addEventListener('click', e => { const tr = e.target.closest('tr[data-pu]'); if (tr) abreAjuste(tr.dataset.pu, tr.dataset.pd); });
@@ -565,7 +565,7 @@ function abreAjuste(uid, dia) {
   const v = t => hm(reg?.marcas?.[t]?.ts?.toDate?.());
   $('#sheet').innerHTML = `<h3>${esc(u.nome)}</h3><p class="mut">${dBr(dia)} · horário ${esc(u.entrada)}–${esc(u.saida)}</p>
   <form id="fAj"><div class="grid2">${TIPOS.map(t => `<div><label for="aj_${t}">${NOMES[t]}</label><input type="time" id="aj_${t}" value="${v(t)}"></div>`).join('')}</div>
-  <p class="note">Horários depois da meia-noite contam no dia seguinte automaticamente. Deixe vazio para apagar uma marcação.</p>
+  <p class="note">Mude qualquer horário, preencha o que faltou ou apague (deixe vazio). Horários depois da meia-noite contam no dia seguinte automaticamente.</p>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="ajFer" ${feriadoDe(geral, dia) ? 'checked' : ''}> Foi feriado (paga 100% e não conta falta) – vale para todos</label>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="ajAb" ${reg?.abono ? 'checked' : ''}> Abonar este dia (não conta falta nem desconto)</label>
   <label for="ajMot">Motivo</label><input id="ajMot" placeholder="Atestado, feriado, folga combinada…" value="${esc(reg?.abono?.motivo || '')}">
@@ -573,6 +573,23 @@ function abreAjuste(uid, dia) {
   <div class="fact"><button class="btn">Salvar</button><button type="button" class="btn g" id="ajX">Cancelar</button>${reg ? '<button type="button" class="btn g" id="ajZera" style="color:var(--bad)">Zerar o dia</button>' : ''}</div></form>`;
   $('#modal').classList.remove('hide');
 }
+function abreEditar(uid) {
+  const u = equipe.find(x => x.id === uid); aj = null;
+  $('#sheet').innerHTML = `<h3>Editar horários · ${esc(u.nome)}</h3>
+  <p class="mut">Escolha o dia. Depois você pode mudar, incluir ou apagar qualquer horário.</p>
+  <form id="fEdDia"><label for="edD">Dia do turno</label><input type="date" id="edD" required value="${dstr(new Date())}" max="${dstr(new Date())}">
+  <div class="msg err" id="edMsg"></div>
+  <div class="fact"><button class="btn">Abrir horários do dia</button><button type="button" class="btn g" id="ajX">Cancelar</button></div></form>`;
+  $('#sheet').dataset.uid = uid;
+  $('#modal').classList.remove('hide');
+}
+async function editarDia(uid, dia) {
+  const s = await getDoc(doc(db, 'dias', uid + '_' + dia));
+  (regsMes[uid] ??= {});
+  if (s.exists()) regsMes[uid][dia] = { ...s.data(), _id: s.id }; else delete regsMes[uid][dia];
+  abreAjuste(uid, dia);
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-edit]'); if (b) abreEditar(b.dataset.edit); });
 function abreAtestado(uid) {
   const u = equipe.find(x => x.id === uid); aj = null;
   $('#sheet').innerHTML = `<h3>Abonar dias · ${esc(u.nome)}</h3>
@@ -624,6 +641,11 @@ $('#rHoje').addEventListener('click', async e => {
   abreAjuste(b.dataset.corr, b.dataset.dia);
 });
 $('#sheet').addEventListener('submit', async e => {
+  if (e.target.id === 'fEdDia') {
+    e.preventDefault(); const dia = $('#edD').value; if (!dia) return;
+    try { await editarDia($('#sheet').dataset.uid, dia); } catch (err) { $('#edMsg').textContent = erroFb(err); }
+    return;
+  }
   if (e.target.id === 'fAtest') {
     e.preventDefault();
     const uid = $('#sheet').dataset.uid, ini = $('#atD').value, n = Math.min(60, Math.max(1, +$('#atN').value || 1)), mot = $('#atM').value.trim() || 'Abonado';
@@ -657,7 +679,7 @@ $('#sheet').addEventListener('submit', async e => {
   try {
     const ferAgora = $('#ajFer').checked;
     if (ferAgora !== !!feriadoDe(geral, dia)) await marcaFeriado(dia, ferAgora);
-    await setDoc(doc(db, 'dias', u.id + '_' + dia), body); (regsMes[u.id] ??= {})[dia] = body; fechaModal(); if (tabR === 'mes') desenhaMes(); else if (tabR === 'plan') desenhaPlan(); }
+    await setDoc(doc(db, 'dias', u.id + '_' + dia), body); (regsMes[u.id] ??= {})[dia] = body; fechaModal(); aviso(`Horários de ${u.nome.split(' ')[0]} em ${dBr(dia)} salvos.`); if (tabR === 'mes') desenhaMes(); else if (tabR === 'plan') desenhaPlan(); }
   catch (err) { $('#ajMsg').textContent = erroFb(err); }
 });
 
@@ -704,7 +726,7 @@ function renderEquipe() {
   <div class="fact"><button class="btn">${u ? 'Salvar alterações' : 'Cadastrar'}</button>${u ? '<button type="button" class="btn g" id="qCanc">Cancelar</button>' : ''}</div></form>
   <div class="list">${[...equipe].filter(x => (x.papel === 'func' || x.papel === 'rh') && !x.apagado).sort((a, b) => (a.ativo === false) - (b.ativo === false) || a.nome.localeCompare(b.nome)).map(x => `<div class="row"><div><h3>${esc(x.nome)} ${x.papel === 'rh' ? '<span class="pill p-int">RH</span>' : ''} ${x.ativo === false ? '<span class="pill p-off">desativado</span>' : ''}</h3>
     <div class="sub">Usuário: ${esc(x.usuario)} · ${esc(x.entrada)}–${esc(x.saida)} · folga: ${(x.folgas || []).map(i => DSEM[i]).join(', ') || 'nenhuma'} · celular: ${x.device ? 'vinculado' : 'livre (vincula no próximo login)'}</div></div>
-    <div class="fact" style="margin:0"><button class="btn g sm" data-ed="${esc(x.id)}">Editar</button>${x.papel !== 'rh' ? `<button class="btn g sm" data-atest="${esc(x.id)}">Atestado</button><button class="btn g sm" data-dev="${esc(x.id)}">Liberar novo celular</button>` : ''}${x.id !== perfil.id ? `<button class="btn g sm" data-at="${esc(x.id)}">${x.ativo === false ? 'Reativar' : 'Desativar'}</button><button class="btn g sm" style="color:var(--bad)" data-del="${esc(x.id)}">Apagar</button>` : ''}</div></div>`).join('')}</div>
+    <div class="fact" style="margin:0"><button class="btn g sm" data-ed="${esc(x.id)}">Editar</button>${x.papel !== 'rh' ? `<button class="btn sm" data-edit="${esc(x.id)}">Editar horários</button><button class="btn g sm" data-atest="${esc(x.id)}">Atestado</button><button class="btn g sm" data-dev="${esc(x.id)}">Liberar novo celular</button>` : ''}${x.id !== perfil.id ? `<button class="btn g sm" data-at="${esc(x.id)}">${x.ativo === false ? 'Reativar' : 'Desativar'}</button><button class="btn g sm" style="color:var(--bad)" data-del="${esc(x.id)}">Apagar</button>` : ''}</div></div>`).join('')}</div>
   <p class="note">Esqueceu a senha? Apague o cadastro e crie de novo com outro nome de usuário (ex.: joao.silva2).</p>`;
 }
 $('#rEquipe').addEventListener('click', async e => {
