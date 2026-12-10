@@ -91,7 +91,7 @@ function tick() {
 }
 tick(); setInterval(tick, 1000);
 
-function mostra(id) { for (const v of ['vLogin', 'vSetup', 'vFunc', 'vRH']) $('#' + v).classList.toggle('hide', v !== id); }
+function mostra(id) { for (const v of ['vLogin', 'vSetup', 'vNova', 'vFunc', 'vRH']) $('#' + v).classList.toggle('hide', v !== id); }
 function tabs(nav, map, cb) {
   nav.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -160,6 +160,8 @@ let aberto = null, local = null, watchId = null;
 tabs($('#tabsF'), { bater: '#fBater', meu: '#fMeu', conta: '#fConta' }, t => { if (t === 'meu') meuCartao(); if (t === 'conta') minhaConta(); });
 
 async function iniciaFunc() {
+  // primeiro acesso: troca a senha provisória antes de tudo
+  if (perfil.trocarSenha && !perfil.device) { mostra('vNova'); $('#nNome').textContent = perfil.nome.split(' ')[0]; return; }
   mostra('vFunc');
   // vincula o celular
   if (!perfil.device && DEVICE) {
@@ -460,7 +462,7 @@ function renderEquipe() {
   <div class="grid2">
     <div><label for="qNome">Nome completo</label><input id="qNome" required value="${v('nome')}"></div>
     ${u ? `<div><label>Usuário de acesso</label><input value="${v('usuario')}" disabled></div>` : `<div><label for="qUser">Usuário ou e-mail (para entrar)</label><input id="qUser" autocapitalize="none" required placeholder="joao.silva"></div>
-    <div><label for="qSenha">Senha inicial (mínimo 6)</label><input id="qSenha" minlength="6" required></div>`}
+    <div><label for="qSenha">Senha provisória (mínimo 6)</label><input id="qSenha" minlength="6" required placeholder="ex.: 123456"></div>`}
     <div><label for="qSal">Salário mensal (R$)</label><input id="qSal" type="number" min="0" step="0.01" value="${v('salario', '')}"></div>
     <div><label for="qE">Horário de entrada</label><input id="qE" type="time" required value="${v('entrada', '17:00')}"></div>
     <div><label for="qS">Horário de saída</label><input id="qS" type="time" required value="${v('saida', '23:30')}"></div>
@@ -480,7 +482,7 @@ $('#rEquipe').addEventListener('click', async e => {
   const t = e.target;
   if (t.id === 'qCanc') { editId = null; renderEquipe(); }
   if (t.dataset.ed) { editId = t.dataset.ed; renderEquipe(); scrollTo({ top: 0, behavior: 'smooth' }); }
-  if (t.dataset.dev) { t.disabled = true; try { await updateDoc(doc(db, 'users', t.dataset.dev), { device: null }); aviso(''); } catch (err) { aviso(erroFb(err)); } }
+  if (t.dataset.dev) { t.disabled = true; try { await updateDoc(doc(db, 'users', t.dataset.dev), { device: null, trocarSenha: false }); aviso(''); } catch (err) { aviso(erroFb(err)); } }
   if (t.dataset.at) { const x = equipe.find(y => y.id === t.dataset.at); t.disabled = true; try { await updateDoc(doc(db, 'users', x.id), { ativo: x.ativo === false }); } catch (err) { aviso(erroFb(err)); } }
 });
 async function criaConta(email, senha) {
@@ -503,7 +505,8 @@ $('#rEquipe').addEventListener('submit', async e => {
     else {
       const usuario = $('#qUser').value.trim();
       const uid = await criaConta(emailDe(usuario), $('#qSenha').value);
-      await setDoc(doc(db, 'users', uid), { ...dados, usuario, ativo: true, device: null });
+      await setDoc(doc(db, 'users', uid), { ...dados, usuario, ativo: true, device: null, trocarSenha: true });
+      aviso(`Cadastrado! Passe para ${dados.nome.split(' ')[0]}: usuário ${usuario} e a senha provisória. No primeiro acesso ele cria a senha dele.`);
     }
     editId = null; renderEquipe();
   } catch (err) { m.textContent = erroFb(err); b.disabled = false; }
@@ -539,4 +542,23 @@ $('#rConfig').addEventListener('submit', async e => {
   const g = { lat, lng, cosLat: Math.cos(lat * Math.PI / 180), raio: +$("#gRaio").value || 50, tol: +$('#gTol').value || 0, divisor: +$('#gDiv').value || 220, pct: +$('#gPct').value || 0 };
   try { await setDoc(doc(db, 'config', 'geral'), g); geral = { ...GERAL_PADRAO, ...g }; temGeral = true; aviso(''); m.className = 'msg okt'; m.textContent = 'Configurações salvas.'; renderConfig(); }
   catch (err) { m.className = 'msg err'; m.textContent = erroFb(err); }
+});
+
+// ----- primeiro acesso: criar senha própria -----
+$('#lVer2').addEventListener('change', e => { $('#nS1').type = $('#nS2').type = e.target.checked ? 'text' : 'password'; });
+$('#fNova').addEventListener('submit', async e => {
+  e.preventDefault(); const m = $('#nMsg'); m.className = 'msg err'; m.textContent = '';
+  const a = $('#nS1').value, b2 = $('#nS2').value;
+  if (a.length < 6) { m.textContent = 'A senha precisa ter pelo menos 6 letras ou números.'; return; }
+  if (a !== b2) { m.textContent = 'As duas senhas não estão iguais.'; return; }
+  const b = e.target.querySelector('button.btn'); b.disabled = true;
+  try {
+    await updatePassword(auth.currentUser, a);
+    if (DEVICE) { await updateDoc(doc(db, 'users', perfil.id), { device: DEVICE }); perfil.device = DEVICE; }
+    m.className = 'msg okt'; m.textContent = 'Senha criada! Abrindo o ponto…';
+    setTimeout(() => iniciaFunc(), 800);
+  } catch (err) {
+    b.disabled = false;
+    if (err.code === 'auth/requires-recent-login') { m.textContent = 'Por segurança, entre de novo com a senha provisória.'; setTimeout(() => signOut(auth), 2500); } else m.textContent = erroFb(err);
+  }
 });
