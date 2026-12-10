@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1796926260";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, tmin, GERAL_PADRAO, calcDia, calcMes, distancia } from "./calc.js?v=1796926260";
+import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1796927511";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, tmin, GERAL_PADRAO, calcDia, calcMes, distancia } from "./calc.js?v=1796927511";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -271,11 +271,16 @@ function renderPunch() {
   const titulo = aberto.dia !== dstr(new Date()) ? `Turno de ${dBr(aberto.dia)}` : 'Hoje';
   box.innerHTML = `<h3>${esc(perfil.nome.split(' ')[0])}, ${titulo.toLowerCase()}</h3>
     <p class="mut" style="margin:4px 0 0">Seu horário: ${esc(perfil.entrada)} às ${esc(perfil.saida)} · janta ${esc(perfil.intervalo)} min</p>
-    <div class="slots">${TIPOS.map(t => { const d = marcas[t]?.ts?.toDate?.(); return `<div class="slot ${d ? '' : 'vazio'}"><span>${CURTO[t]}</span><b class="num">${d ? hm(d) : '--:--'}</b></div>`; }).join('')}</div>
     <div class="loc"><i class="dot ${locCls}"></i><span>${esc(locTxt)}</span></div>
     ${bloqueio ? `<p class="msg err">${esc(bloqueio)}</p>` : ''}
-    ${ops.length ? ops.map((o, i) => `<button class="act ${o === 'saida' ? 'red' : i ? 'alt' : ''}" data-a="${o}" ${!dentro || bloqueio ? 'disabled' : ''}>${NOMES[o]}</button>`).join('')
-      : '<p class="msg okt">Jornada encerrada. Bom descanso!</p>'}
+    <div class="passos">${TIPOS.map((t, i) => {
+      const d = marcas[t]?.ts?.toDate?.(); const pode = ops.includes(t);
+      const prox = pode && t === ops[0];
+      if (d) return `<div class="passo4 feito"><span class="n">✓</span><span class="nm">${NOMES[t]}</span><b class="num">${hm(d)}</b></div>`;
+      if (pode) return `<button class="passo4 ${prox ? 'prox' : 'alt'}" data-a="${t}" ${!dentro || bloqueio ? 'disabled' : ''}><span class="n">${i + 1}</span><span class="nm">${NOMES[t]}</span><b>Bater</b></button>`;
+      return `<div class="passo4 espera"><span class="n">${i + 1}</span><span class="nm">${NOMES[t]}</span><b class="num">--:--</b></div>`;
+    }).join('')}</div>
+    ${!ops.length ? '<p class="msg okt">Jornada encerrada. Bom descanso!</p>' : ops.includes('saida') && ops.includes('saida_janta') ? '<p class="note">Sem janta hoje? Pode tocar direto em Saída.</p>' : ''}
     <div class="msg" id="pMsg"></div>`;
 }
 
@@ -395,12 +400,12 @@ function renderHoje() {
     else if (r.status === 'Não bateu ainda') { k = 'bad'; txt = 'Ainda não chegou'; }
     else if (r.folga) txt = 'Folga';
     else txt = 'Entra às ' + u.entrada;
-    return { u, r, k, txt };
+    return { u, r, k, txt, dia, reg };
   });
   const ord = { on: 0, int: 1, bad: 2, off: 3 }; linhas.sort((a, b) => ord[a.k] - ord[b.k]);
   const n = k => linhas.filter(x => x.k === k).length;
   $('#rHoje').innerHTML = `<div class="kpis"><div class="kpi"><div class="big">${n('on')}</div><span>trabalhando</span></div><div class="kpi"><div class="big">${n('int')}</div><span>na janta</span></div><div class="kpi"><div class="big">${n('bad')}</div><span>faltando / atrasados</span></div></div>
-  <div class="list">${linhas.map(({ u, r, k, txt }) => `<div class="row"><div><h3>${esc(u.nome)}</h3><div class="sub">${TIPOS.filter(t => r.M[t]).map(t => CURTO[t] + ' ' + hm(r.M[t])).join(' · ') || 'Horário ' + esc(u.entrada) + '–' + esc(u.saida)}${r.atraso ? ' · <b style="color:var(--bad)">atraso ' + hmin(r.atraso) + '</b>' : ''}</div></div><span class="pill p-${k}">${esc(txt)}</span></div>`).join('')}</div>`;
+  <div class="list">${linhas.map(({ u, r, k, txt, dia }) => `<div class="row"><div><h3>${esc(u.nome)}</h3><div class="sub">${TIPOS.filter(t => r.M[t]).map(t => CURTO[t] + ' ' + hm(r.M[t])).join(' · ') || 'Horário ' + esc(u.entrada) + '–' + esc(u.saida)}${r.atraso ? ' · <b style="color:var(--bad)">atraso ' + hmin(r.atraso) + '</b>' : ''}</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pill p-${k}">${esc(txt)}</span><button class="btn g sm" data-corr="${esc(u.id)}" data-dia="${dia}">Corrigir</button></div></div>`).join('')}</div>`;
 }
 
 // ----- fechamento do mês -----
@@ -475,11 +480,24 @@ function abreAjuste(uid, dia) {
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="ajAb" ${reg?.abono ? 'checked' : ''}> Abonar este dia (não conta falta nem desconto)</label>
   <label for="ajMot">Motivo</label><input id="ajMot" placeholder="Atestado, feriado, folga combinada…" value="${esc(reg?.abono?.motivo || '')}">
   <div class="msg err" id="ajMsg"></div>
-  <div class="fact"><button class="btn">Salvar</button><button type="button" class="btn g" id="ajX">Cancelar</button></div></form>`;
+  <div class="fact"><button class="btn">Salvar</button><button type="button" class="btn g" id="ajX">Cancelar</button>${reg ? '<button type="button" class="btn g" id="ajZera" style="color:var(--bad)">Zerar o dia</button>' : ''}</div></form>`;
   $('#modal').classList.remove('hide');
 }
 const fechaModal = () => { $('#modal').classList.add('hide'); aj = null; };
-$('#modal').addEventListener('click', e => { if (e.target.id === 'modal' || e.target.id === 'ajX') fechaModal(); });
+$('#modal').addEventListener('click', async e => {
+  if (e.target.id === 'modal' || e.target.id === 'ajX') return fechaModal();
+  if (e.target.id === 'ajZera' && aj) {
+    if (!confirm(`Apagar todas as marcações de ${aj.u.nome.split(' ')[0]} em ${dBr(aj.dia)}?`)) return;
+    try { await deleteDoc(doc(db, 'dias', aj.u.id + '_' + aj.dia)); if (regsMes[aj.u.id]) delete regsMes[aj.u.id][aj.dia]; fechaModal(); if (tabR === 'mes') desenhaMes(); aviso('Dia zerado.'); }
+    catch (err) { $('#ajMsg').textContent = erroFb(err); }
+  }
+});
+$('#rHoje').addEventListener('click', e => {
+  const b = e.target.closest('[data-corr]'); if (!b) return;
+  const reg = hojeRegs.find(r => r.uid === b.dataset.corr && r.dia === b.dataset.dia);
+  (regsMes[b.dataset.corr] ??= {})[b.dataset.dia] = reg; if (!reg) delete regsMes[b.dataset.corr][b.dataset.dia];
+  abreAjuste(b.dataset.corr, b.dataset.dia);
+});
 $('#sheet').addEventListener('submit', async e => {
   if (e.target.id !== 'fAj') return; e.preventDefault();
   const { u, dia, reg } = aj; const base = pD(dia);
@@ -495,7 +513,7 @@ $('#sheet').addEventListener('submit', async e => {
   }
   const body = { uid: u.id, dia, mes: dia.slice(0, 7), marcas, ultima: TIPOS.filter(t => marcas[t]).pop() || null };
   if ($('#ajAb').checked) body.abono = { motivo: $('#ajMot').value.trim() || 'Abonado', por: perfil.id };
-  try { await setDoc(doc(db, 'dias', u.id + '_' + dia), body); (regsMes[u.id] ??= {})[dia] = body; fechaModal(); desenhaMes(); }
+  try { await setDoc(doc(db, 'dias', u.id + '_' + dia), body); (regsMes[u.id] ??= {})[dia] = body; fechaModal(); if (tabR === 'mes') desenhaMes(); }
   catch (err) { $('#ajMsg').textContent = erroFb(err); }
 });
 
