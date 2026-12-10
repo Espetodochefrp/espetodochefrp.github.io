@@ -1,0 +1,133 @@
+// Cálculos do cartão de ponto (sem dependência do Firebase)
+export const TIPOS = ['entrada', 'saida_janta', 'volta_janta', 'saida'];
+export const NOMES = { entrada: 'Entrada', saida_janta: 'Saída p/ janta', volta_janta: 'Volta da janta', saida: 'Saída (ir embora)' };
+export const CURTO = { entrada: 'Entrada', saida_janta: 'Saída janta', volta_janta: 'Volta janta', saida: 'Saída' };
+
+export const pad = n => String(n).padStart(2, '0');
+export const dstr = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+export const pD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+export const addD = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+export const tmin = s => { const [h, m] = String(s || '00:00').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+export const hm = d => d ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : '';
+export const hmin = min => { const s = min < 0 ? '-' : ''; min = Math.abs(Math.round(min)); return s + Math.floor(min / 60) + 'h' + pad(min % 60); };
+export const brl = v => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+export const GERAL_PADRAO = { raio: 50, tol: 10, divisor: 220, pct: 50 };
+
+const toDate = v => !v ? null : v instanceof Date ? v : typeof v.toDate === 'function' ? v.toDate() : typeof v === 'number' ? new Date(v) : null;
+
+/** Escala do funcionário num dia: horários previstos como Date */
+export function escala(u, dia) {
+  const d = pD(dia);
+  const eMin = tmin(u.entrada || '17:00');
+  let sMin = tmin(u.saida || '23:30');
+  if (sMin <= eMin) sMin += 1440; // passa da meia-noite
+  const interv = Number(u.intervalo) || 0;
+  return {
+    folga: (u.folgas || []).includes(d.getDay()),
+    prevE: new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, eMin),
+    prevS: new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, sMin),
+    interv,
+    jornada: sMin - eMin - interv
+  };
+}
+
+/**
+ * Calcula um dia. Regras:
+ * - Atraso = chegada depois do horário + janta mais longa que o intervalo.
+ * - Saldo do dia = trabalhado − jornada. Positivo vira hora extra, negativo vira desconto
+ *   (atraso que foi compensado ficando depois não é descontado).
+ * - Tolerância (CLT art. 58 §1º): variações de até X min no dia não contam.
+ * - Falta: dia de trabalho, sem nenhuma marcação, depois do fim do expediente.
+ * - Folga trabalhada: todas as horas viram extra.
+ */
+export function calcDia(u, dia, reg, g, now = Date.now()) {
+  const tol = Number(g.tol ?? 10);
+  const es = escala(u, dia);
+  const M = {};
+  for (const t of TIPOS) M[t] = toDate(reg?.marcas?.[t]?.ts);
+  const r = { dia, folga: es.folga, M, trab: 0, atraso: 0, extra: 0, desc: 0, falta: false, incompleto: false, andamento: false, abono: reg?.abono || null, ajuste: TIPOS.some(t => reg?.marcas?.[t]?.ajuste), status: '' };
+  const temAlguma = TIPOS.some(t => M[t]);
+
+  if (r.abono) { r.status = 'Abonado'; return r; }
+  if (u.inicio && dia < u.inicio) { r.status = ''; r.antes = true; return r; }
+
+  if (!temAlguma) {
+    if (es.folga) { r.status = 'Folga'; return r; }
+    if (now > es.prevS.getTime()) { r.falta = true; r.status = 'Falta'; }
+    else r.status = now >= es.prevE.getTime() ? 'Não bateu ainda' : '';
+    return r;
+  }
+
+  const { entrada: E, saida_janta: SJ, volta_janta: VJ, saida: S } = M;
+  let ms = 0;
+  if (E && SJ) ms += SJ - E;
+  if (VJ && S) ms += S - VJ;
+  if (E && S && !SJ && !VJ) ms = S - E;
+  r.incompleto = !E || !S || (!!SJ !== !!VJ);
+  // turno aberto agora (ainda trabalhando)
+  if (r.incompleto && E && !S && now - E.getTime() < 16 * 3600e3) {
+    const inicio = VJ || (!SJ ? E : null); // em janta não conta
+    if (inicio) ms += now - inicio.getTime();
+    r.andamento = true;
+  }
+  r.trab = Math.round(ms / 60000);
+
+  if (es.folga) {
+    if (!r.incompleto) r.extra = r.trab;
+    r.status = r.andamento ? 'Trabalhando' : r.incompleto ? 'Incompleto' : 'Trabalhou na folga';
+    return r;
+  }
+
+  let atraso = 0;
+  if (E) atraso += Math.max(0, Math.round((E - es.prevE) / 60000));
+  if (SJ && VJ) atraso += Math.max(0, Math.round((VJ - SJ) / 60000) - es.interv);
+  r.atraso = atraso > tol ? atraso : 0;
+
+  if (!r.incompleto) {
+    const saldo = r.trab - es.jornada;
+    if (Math.abs(saldo) > tol) {
+      if (saldo > 0) r.extra = saldo; else r.desc = -saldo;
+    }
+  }
+  r.status = r.andamento ? 'Trabalhando' : r.incompleto ? 'Incompleto' : 'OK';
+  return r;
+}
+
+/** Calcula o mês inteiro de um funcionário. regs = { 'AAAA-MM-DD': doc } */
+export function calcMes(u, mes, regs, g, now = Date.now()) {
+  const [y, m] = mes.split('-').map(Number);
+  const ult = new Date(y, m, 0).getDate();
+  const hoje = dstr(new Date(now));
+  const dias = [];
+  for (let d = 1; d <= ult; d++) {
+    const dia = mes + '-' + pad(d);
+    if (dia > hoje && !regs[dia]) { dias.push({ dia, futuro: true, folga: escala(u, dia).folga, M: {}, status: '' }); continue; }
+    dias.push(calcDia(u, dia, regs[dia], g, now));
+  }
+  const sal = Number(u.salario) || 0;
+  const vh = sal / (Number(g.divisor) || 220);
+  const t = { trabalhados: 0, faltas: 0, atraso: 0, extra: 0, desc: 0, trab: 0, incompletos: 0, abonos: 0 };
+  for (const r of dias) {
+    if (r.futuro || r.antes) continue;
+    if (r.falta) t.faltas++;
+    if (r.abono) t.abonos++;
+    if (r.incompleto && !r.andamento) t.incompletos++;
+    if (r.trab > 0) t.trabalhados++;
+    t.atraso += r.atraso || 0; t.extra += r.extra || 0; t.desc += r.desc || 0; t.trab += r.trab || 0;
+  }
+  t.valorHora = vh;
+  t.vExtra = t.extra / 60 * vh * (1 + (Number(g.pct ?? 50)) / 100);
+  t.vDesc = t.desc / 60 * vh;
+  t.vFaltas = t.faltas * sal / 30;
+  t.saldo = t.vExtra - t.vDesc - t.vFaltas;
+  return { dias, t };
+}
+
+/** Distância em metros entre dois pontos */
+export function distancia(a, b) {
+  const R = 6371000, rad = x => x * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}

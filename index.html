@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0908">
+<title>Cartão de Ponto – Espeto do Chef</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <img src="logo.webp" alt="Espeto do Chef">
+  <div class="tt"><b>Cartão de Ponto</b><span id="quem">Espeto do Chef</span></div>
+  <button id="bSair" class="btn g sm hide">Sair</button>
+</header>
+<div id="aviso" class="aviso hide"></div>
+
+<!-- LOGIN -->
+<main id="vLogin" class="view hide">
+  <div class="card narrow">
+    <h2>Entrar</h2>
+    <p class="mut">Use o usuário e a senha que o RH te passou.</p>
+    <form id="fLogin">
+      <label for="lUser">Usuário ou e-mail</label>
+      <input id="lUser" autocomplete="username" autocapitalize="none" required>
+      <label for="lSenha">Senha</label>
+      <input id="lSenha" type="password" autocomplete="current-password" required>
+      <div class="msg err" id="lMsg"></div>
+      <button class="btn full">Entrar</button>
+    </form>
+    <button class="link" id="bEsqueci">Esqueci a senha</button>
+    <button class="link hide" id="bSetup">Primeiro acesso do RH (configurar o app)</button>
+  </div>
+</main>
+
+<!-- PRIMEIRO ACESSO DO RH -->
+<main id="vSetup" class="view hide">
+  <div class="card narrow">
+    <h2>Configurar o app</h2>
+    <p class="mut">Esta conta será a do RH, com acesso a todos os cartões. Só pode ser feito uma vez.</p>
+    <form id="fSetup">
+      <label for="sNome">Seu nome</label><input id="sNome" required>
+      <label for="sUser">Usuário ou e-mail</label><input id="sUser" autocapitalize="none" required>
+      <label for="sSenha">Senha (mínimo 6 caracteres)</label><input id="sSenha" type="password" minlength="6" required>
+      <div class="msg err" id="sMsg"></div>
+      <button class="btn full">Criar conta do RH</button>
+    </form>
+    <button class="link" id="bVoltar">Voltar</button>
+  </div>
+</main>
+
+<!-- FUNCIONÁRIO -->
+<main id="vFunc" class="view hide">
+  <nav class="tabs" id="tabsF"><button data-t="bater" class="on">Bater ponto</button><button data-t="meu">Meu cartão</button><button data-t="conta">Minha conta</button></nav>
+  <section id="fBater" class="kiosk">
+    <div class="clock"><div class="big" id="hora">--:--</div><p id="data"></p></div>
+    <div class="card" id="punch"><p class="mut">Carregando…</p></div>
+  </section>
+  <section id="fMeu" class="hide"></section>
+  <section id="fConta" class="hide"></section>
+</main>
+
+<!-- RH -->
+<main id="vRH" class="view hide">
+  <nav class="tabs" id="tabsR"><button data-t="hoje" class="on">Hoje</button><button data-t="mes">Fechamento do mês</button><button data-t="equipe">Equipe</button><button data-t="config">Configurações</button></nav>
+  <section id="rHoje"></section>
+  <section id="rMes" class="hide"></section>
+  <section id="rEquipe" class="hide"></section>
+  <section id="rConfig" class="hide"></section>
+</main>
+
+<div id="modal" class="modal hide"><div class="sheet" id="sheet"></div></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

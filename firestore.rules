@@ -1,0 +1,89 @@
+rules_version = '2';
+// Regras de segurança do Cartão de Ponto – Espeto do Chef
+// Cole este arquivo inteiro em: Firebase > Firestore Database > Regras > Publicar
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function signed() { return request.auth != null; }
+    function userPath(uid) { return /databases/$(db)/documents/users/$(uid); }
+    function me() { return get(userPath(request.auth.uid)).data; }
+    function hasProfile() { return signed() && exists(userPath(request.auth.uid)); }
+    function isRH() { return hasProfile() && me().papel == 'rh' && me().ativo == true; }
+    function isAtivo() { return hasProfile() && me().ativo == true; }
+    function geral() { return get(/databases/$(db)/documents/config/geral).data; }
+
+    // A marcação precisa estar dentro do raio da espetaria
+    function dentro(m) {
+      let c = geral();
+      let dy = (m.lat - c.lat) * 111320.0;
+      let dx = (m.lng - c.lng) * 111320.0 * c.cosLat;
+      return m.lat is number && m.lng is number && dy * dy + dx * dx <= c.raio * c.raio;
+    }
+    // Marcação feita pelo próprio funcionário: hora do servidor, celular cadastrado, no local
+    function marcaValida(m) {
+      return m.ts == request.time
+        && m.ajuste == false
+        && me().device != null
+        && m.device == me().device
+        && dentro(m);
+    }
+
+    match /config/setup {
+      allow read: if true;
+      allow create: if signed()
+        && !exists(/databases/$(db)/documents/config/setup)
+        && request.resource.data.rh == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /config/geral {
+      allow read: if signed();
+      allow write: if isRH();
+    }
+
+    match /users/{uid} {
+      allow get: if signed() && (request.auth.uid == uid || isRH());
+      allow list: if isRH();
+      allow create: if isRH()
+        || (request.auth.uid == uid
+            && request.resource.data.papel == 'rh'
+            && getAfter(/databases/$(db)/documents/config/setup).data.rh == uid);
+      // O funcionário só pode vincular o celular dele quando o RH liberou (device vazio)
+      allow update: if isRH()
+        || (request.auth.uid == uid
+            && resource.data.device == null
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['device']));
+      allow delete: if false;
+    }
+
+    // Um documento por funcionário por dia: id = <uid>_<AAAA-MM-DD>
+    match /dias/{id} {
+      allow get: if isRH() || (signed() && id.matches(request.auth.uid + '_[0-9]{4}-[0-9]{2}-[0-9]{2}'));
+      allow list: if isRH() || (signed() && resource.data.uid == request.auth.uid);
+
+      allow create: if isRH() || (
+        isAtivo()
+        && request.resource.data.uid == request.auth.uid
+        && id == request.auth.uid + '_' + request.resource.data.dia
+        && request.resource.data.mes == request.resource.data.dia[0:7]
+        && request.resource.data.keys().hasOnly(['uid', 'dia', 'mes', 'marcas', 'ultima'])
+        && request.resource.data.ultima == 'entrada'
+        && request.resource.data.marcas.keys().hasOnly(['entrada'])
+        && marcaValida(request.resource.data.marcas.entrada)
+      );
+
+      allow update: if isRH() || (
+        isAtivo()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['marcas', 'ultima'])
+        && request.resource.data.ultima in ['saida_janta', 'volta_janta', 'saida']
+        && request.resource.data.marcas.diff(resource.data.marcas).changedKeys().size() == 0
+        && request.resource.data.marcas.diff(resource.data.marcas).removedKeys().size() == 0
+        && request.resource.data.marcas.diff(resource.data.marcas).addedKeys().hasOnly([request.resource.data.ultima])
+        && marcaValida(request.resource.data.marcas[request.resource.data.ultima])
+      );
+
+      allow delete: if isRH();
+    }
+  }
+}

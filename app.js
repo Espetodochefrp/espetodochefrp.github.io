@@ -1,0 +1,507 @@
+import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, calcDia, calcMes, distancia } from "./calc.js";
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const DSEM = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const dBr = s => { const d = pD(s); return DSEM[d.getDay()] + ' ' + pad(d.getDate()) + '/' + pad(d.getMonth() + 1); };
+const mesAtual = () => dstr(new Date()).slice(0, 7);
+const nomeMes = m => { const [y, mm] = m.split('-').map(Number); return new Date(y, mm - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); };
+const emailDe = u => { u = u.trim().toLowerCase(); return u.includes('@') ? u : u.replace(/\s+/g, '.') + '@' + DOMINIO; };
+function aviso(t) { const a = $('#aviso'); a.textContent = t || ''; a.classList.toggle('hide', !t); }
+function erroFb(e) {
+  const c = e && e.code || '';
+  if (c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found')) return 'Usuário ou senha incorretos.';
+  if (c.includes('email-already-in-use')) return 'Esse usuário já existe.';
+  if (c.includes('weak-password')) return 'A senha precisa de pelo menos 6 caracteres.';
+  if (c.includes('permission-denied')) return 'Ação não permitida.';
+  if (c.includes('network') || c.includes('unavailable')) return 'Sem internet. Tente de novo.';
+  if (c.includes('too-many-requests')) return 'Muitas tentativas. Aguarde alguns minutos.';
+  return 'Algo deu errado. Tente de novo.';
+}
+
+// identificador fixo deste celular
+function deviceId() {
+  try {
+    let id = localStorage.getItem('pontoDevice');
+    if (!id) { id = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2)); localStorage.setItem('pontoDevice', id); }
+    return id;
+  } catch (e) { return null; }
+}
+const DEVICE = deviceId();
+
+if (firebaseConfig.apiKey === 'COLE_AQUI') {
+  document.body.insertAdjacentHTML('beforeend', '<div class="view"><div class="card narrow"><h2>Falta configurar</h2><p class="mut">Abra o arquivo <b>config.js</b> e cole os dados do seu projeto Firebase (veja o LEIA-ME).</p></div></div>');
+  throw new Error('config.js não preenchido');
+}
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+// só para testes locais (http://localhost/?emu)
+const EMU = location.hostname === 'localhost' && location.search.includes('emu');
+if (EMU) { connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true }); connectFirestoreEmulator(db, '127.0.0.1', 8080); }
+
+let criando = false;
+let perfil = null, geral = { ...GERAL_PADRAO }, temGeral = false;
+let subs = [];
+const unsubAll = () => { subs.forEach(f => f()); subs = []; };
+
+// ---------- relógio ----------
+function tick() {
+  const d = new Date();
+  const h = $('#hora'); if (h) h.innerHTML = pad(d.getHours()) + ':' + pad(d.getMinutes()) + '<span class="sec">' + pad(d.getSeconds()) + '</span>';
+  const p = $('#data'); if (p) p.textContent = d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+tick(); setInterval(tick, 1000);
+
+function mostra(id) { for (const v of ['vLogin', 'vSetup', 'vFunc', 'vRH']) $('#' + v).classList.toggle('hide', v !== id); }
+function tabs(nav, map, cb) {
+  nav.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    nav.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    for (const [k, sel] of Object.entries(map)) $(sel).classList.toggle('hide', k !== b.dataset.t);
+    cb(b.dataset.t);
+  });
+}
+
+// ---------- login ----------
+async function telaLogin() {
+  mostra('vLogin'); $('#bSair').classList.add('hide'); $('#quem').textContent = 'Espeto do Chef';
+  try { const s = await getDoc(doc(db, 'config', 'setup')); $('#bSetup').classList.toggle('hide', s.exists()); } catch (e) { }
+}
+$('#fLogin').addEventListener('submit', async e => {
+  e.preventDefault(); const m = $('#lMsg'); m.textContent = '';
+  const b = e.target.querySelector('button'); b.disabled = true;
+  try { await signInWithEmailAndPassword(auth, emailDe($('#lUser').value), $('#lSenha').value); }
+  catch (err) { m.textContent = erroFb(err); }
+  b.disabled = false;
+});
+$('#bEsqueci').addEventListener('click', async () => {
+  const u = $('#lUser').value.trim(); const m = $('#lMsg');
+  if (!u.includes('@')) { m.textContent = 'Quem entra com usuário (sem e-mail) deve pedir ao RH uma senha nova. Quem tem e-mail: digite o e-mail acima e toque aqui de novo.'; return; }
+  try { await sendPasswordResetEmail(auth, u); m.className = 'msg okt'; m.textContent = 'Enviamos um e-mail para trocar a senha.'; }
+  catch (err) { m.className = 'msg err'; m.textContent = erroFb(err); }
+});
+$('#bSetup').addEventListener('click', () => mostra('vSetup'));
+$('#bVoltar').addEventListener('click', telaLogin);
+$('#fSetup').addEventListener('submit', async e => {
+  e.preventDefault(); const m = $('#sMsg'); m.textContent = '';
+  const b = e.target.querySelector('button'); b.disabled = true; criando = true;
+  try {
+    const usuario = $('#sUser').value.trim();
+    const cred = await createUserWithEmailAndPassword(auth, emailDe(usuario), $('#sSenha').value);
+    const uid = cred.user.uid;
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'config', 'setup'), { rh: uid, criadoEm: serverTimestamp() });
+    batch.set(doc(db, 'users', uid), { nome: $('#sNome').value.trim(), usuario, papel: 'rh', ativo: true, device: null, salario: 0, entrada: '17:00', saida: '23:30', intervalo: 60, folgas: [], inicio: dstr(new Date()) });
+    await batch.commit();
+    location.reload();
+  } catch (err) { m.textContent = err.code === 'permission-denied' ? 'O app já foi configurado. Entre com a conta do RH.' : erroFb(err); b.disabled = false; criando = false; }
+});
+$('#bSair').addEventListener('click', () => signOut(auth));
+
+onAuthStateChanged(auth, async user => {
+  if (criando) return;
+  unsubAll(); perfil = null; aviso('');
+  if (!user) return telaLogin();
+  try {
+    const s = await getDoc(doc(db, 'users', user.uid));
+    if (!s.exists()) { aviso('Seu cadastro não foi encontrado. Fale com o RH.'); await signOut(auth); return; }
+    perfil = { id: user.uid, ...s.data() };
+    try { const g = await getDoc(doc(db, 'config', 'geral')); if (g.exists()) { geral = { ...GERAL_PADRAO, ...g.data() }; temGeral = true; } } catch (e) { }
+    $('#quem').textContent = perfil.nome + (perfil.papel === 'rh' ? ' · RH' : '');
+    $('#bSair').classList.remove('hide');
+    if (perfil.ativo === false) { aviso('Seu acesso está desativado. Fale com o RH.'); mostra(null); return; }
+    if (perfil.papel === 'rh') iniciaRH(); else iniciaFunc();
+  } catch (err) { aviso(erroFb(err)); }
+});
+
+// ================= FUNCIONÁRIO =================
+let aberto = null, local = null, watchId = null;
+tabs($('#tabsF'), { bater: '#fBater', meu: '#fMeu', conta: '#fConta' }, t => { if (t === 'meu') meuCartao(); if (t === 'conta') minhaConta(); });
+
+async function iniciaFunc() {
+  mostra('vFunc');
+  // vincula o celular
+  if (!perfil.device && DEVICE) {
+    try { await updateDoc(doc(db, 'users', perfil.id), { device: DEVICE }); perfil.device = DEVICE; } catch (e) { }
+  }
+  subs.push(onSnapshot(doc(db, 'users', perfil.id), s => { if (s.exists()) { perfil = { id: s.id, ...s.data() }; renderPunch(); } }));
+  subs.push(onSnapshot(doc(db, 'config', 'geral'), s => { if (s.exists()) { geral = { ...GERAL_PADRAO, ...s.data() }; temGeral = true; renderPunch(); } }));
+  iniciaGps();
+  await carregaAberto();
+}
+
+function iniciaGps() {
+  if (!navigator.geolocation) { local = { erro: 'Este celular não tem localização.' }; return; }
+  if (watchId != null) navigator.geolocation.clearWatch(watchId);
+  watchId = navigator.geolocation.watchPosition(
+    p => { local = { lat: p.coords.latitude, lng: p.coords.longitude, prec: Math.round(p.coords.accuracy), em: Date.now() }; renderPunch(); },
+    e => { local = { erro: e.code === 1 ? 'Permita o acesso à localização para bater o ponto.' : 'Não foi possível achar sua localização. Vá para perto da porta ou ligue o GPS.' }; renderPunch(); },
+    { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 }
+  );
+}
+
+async function carregaAberto() {
+  const hoje = dstr(new Date()), ontem = dstr(addD(new Date(), -1));
+  try {
+    const [h, o] = await Promise.all([getDoc(doc(db, 'dias', perfil.id + '_' + hoje)), getDoc(doc(db, 'dias', perfil.id + '_' + ontem))]);
+    const od = o.exists() ? o.data() : null;
+    const eOntem = od?.marcas?.entrada?.ts?.toDate?.();
+    if (od && eOntem && !od.marcas.saida && Date.now() - eOntem.getTime() < 16 * 3600e3) aberto = { id: o.id, dia: ontem, d: od, existe: true };
+    else aberto = { id: h.id, dia: hoje, d: h.exists() ? h.data() : null, existe: h.exists() };
+  } catch (e) { aberto = null; aviso(erroFb(e)); }
+  renderPunch();
+}
+
+function proximas(marcas) {
+  const tem = t => !!marcas?.[t];
+  if (tem('saida')) return [];
+  if (!tem('entrada')) return ['entrada'];
+  if (!tem('saida_janta')) return ['saida_janta', 'saida'];
+  if (!tem('volta_janta')) return ['volta_janta'];
+  return ['saida'];
+}
+
+function renderPunch() {
+  const box = $('#punch'); if (!box || !perfil || perfil.papel === 'rh') return;
+  if (!aberto) { box.innerHTML = '<p class="mut">Carregando…</p>'; return; }
+  const marcas = aberto.d?.marcas || {};
+  const ops = proximas(marcas);
+  let dist = null, dentro = false, locTxt = 'Buscando sua localização…', locCls = '';
+  if (!temGeral || geral.lat == null) { locTxt = 'O RH ainda não cadastrou o local da espetaria.'; locCls = 'bad'; }
+  else if (local?.erro) { locTxt = local.erro; locCls = 'bad'; }
+  else if (local) {
+    dist = distancia(local, geral); dentro = dist <= geral.raio;
+    locTxt = dentro ? `Você está na espetaria (${Math.round(dist)} m)` : `Fora da espetaria: ${dist >= 1000 ? (dist / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(dist) + ' m'} de distância`;
+    locCls = dentro ? 'ok' : 'bad';
+  }
+  const celularOk = perfil.device && perfil.device === DEVICE;
+  let bloqueio = '';
+  if (!DEVICE) bloqueio = 'Este navegador não permite identificar o celular. Use o Chrome ou o Safari normal (sem aba anônima).';
+  else if (!perfil.device) bloqueio = 'Vinculando este celular…';
+  else if (!celularOk) bloqueio = 'Este não é o celular cadastrado para você. Peça ao RH para liberar um celular novo.';
+  const titulo = aberto.dia !== dstr(new Date()) ? `Turno de ${dBr(aberto.dia)}` : 'Hoje';
+  box.innerHTML = `<h3>${esc(perfil.nome.split(' ')[0])}, ${titulo.toLowerCase()}</h3>
+    <p class="mut" style="margin:4px 0 0">Seu horário: ${esc(perfil.entrada)} às ${esc(perfil.saida)} · janta ${esc(perfil.intervalo)} min</p>
+    <div class="slots">${TIPOS.map(t => { const d = marcas[t]?.ts?.toDate?.(); return `<div class="slot ${d ? '' : 'vazio'}"><span>${CURTO[t]}</span><b class="num">${d ? hm(d) : '--:--'}</b></div>`; }).join('')}</div>
+    <div class="loc"><i class="dot ${locCls}"></i><span>${esc(locTxt)}</span></div>
+    ${bloqueio ? `<p class="msg err">${esc(bloqueio)}</p>` : ''}
+    ${ops.length ? ops.map((o, i) => `<button class="act ${o === 'saida' ? 'red' : i ? 'alt' : ''}" data-a="${o}" ${!dentro || bloqueio ? 'disabled' : ''}>${NOMES[o]}</button>`).join('')
+      : '<p class="msg okt">Jornada encerrada. Bom descanso!</p>'}
+    <div class="msg" id="pMsg"></div>`;
+}
+
+$('#punch').addEventListener('click', async e => {
+  const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
+  const tipo = b.dataset.a; const m = $('#pMsg');
+  if (!local || local.erro || Date.now() - local.em > 60000) { m.className = 'msg err'; m.textContent = 'Atualizando sua localização, tente em alguns segundos.'; iniciaGps(); return; }
+  if (distancia(local, geral) > geral.raio) { m.className = 'msg err'; m.textContent = 'Você precisa estar na espetaria para bater o ponto.'; return; }
+  b.disabled = true; b.textContent = 'Registrando…';
+  const marca = { ts: serverTimestamp(), lat: local.lat, lng: local.lng, prec: local.prec, ajuste: false, device: DEVICE };
+  try {
+    const ref = doc(db, 'dias', aberto.id);
+    if (!aberto.existe) {
+      if (tipo !== 'entrada') throw { code: 'seq' };
+      await setDoc(ref, { uid: perfil.id, dia: aberto.dia, mes: aberto.dia.slice(0, 7), marcas: { entrada: marca }, ultima: 'entrada' });
+    } else {
+      await updateDoc(ref, { ['marcas.' + tipo]: marca, ultima: tipo });
+    }
+    await carregaAberto();
+    const d = aberto?.d?.marcas?.[tipo]?.ts?.toDate?.();
+    const m2 = $('#pMsg'); m2.className = 'msg okt'; m2.textContent = `${NOMES[tipo]} registrada às ${d ? hm(d) : 'agora'}.`;
+    if (navigator.vibrate) navigator.vibrate(120);
+  } catch (err) {
+    b.disabled = false; b.textContent = NOMES[tipo];
+    m.className = 'msg err';
+    m.textContent = err.code === 'permission-denied' ? 'O ponto foi recusado: confira se está na espetaria e no seu celular cadastrado.' : erroFb(err);
+    carregaAberto();
+  }
+});
+
+let mesF = mesAtual();
+async function meuCartao() {
+  const box = $('#fMeu');
+  box.innerHTML = `<div class="bar"><div><label for="mF">Mês</label><input type="month" id="mF" value="${mesF}"></div></div><div id="mOut"><p class="mut">Carregando…</p></div>`;
+  $('#mF').addEventListener('change', e => { mesF = e.target.value || mesAtual(); meuCartao(); });
+  try {
+    const q = await getDocs(query(collection(db, 'dias'), where('uid', '==', perfil.id), where('mes', '==', mesF)));
+    const regs = {}; q.forEach(d => regs[d.data().dia] = d.data());
+    const { dias, t } = calcMes(perfil, mesF, regs, geral);
+    $('#mOut').innerHTML = `<div class="kpis">
+      <div class="kpi"><div class="big">${t.trabalhados}</div><span>dias trabalhados</span></div>
+      <div class="kpi"><div class="big">${t.faltas}</div><span>faltas</span></div>
+      <div class="kpi"><div class="big num">${hmin(t.atraso)}</div><span>de atraso</span></div>
+      <div class="kpi"><div class="big num">${hmin(t.extra)}</div><span>de hora extra</span></div></div>
+      ${tabelaDias(dias, false)}
+      <p class="note">Viu algo errado? Fale com o RH para corrigir.</p>`;
+  } catch (err) { $('#mOut').innerHTML = `<p class="msg err">${esc(erroFb(err))}</p>`; }
+}
+
+function minhaConta() {
+  $('#fConta').innerHTML = `<div class="card" style="max-width:460px"><h3>Trocar minha senha</h3>
+    <form id="fSenha"><label for="cA">Senha atual</label><input id="cA" type="password" required>
+    <label for="cN">Nova senha (mínimo 6)</label><input id="cN" type="password" minlength="6" required>
+    <div class="msg" id="cMsg"></div><button class="btn full">Salvar</button></form></div>`;
+}
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'fSenha') return; e.preventDefault();
+  const m = $('#cMsg');
+  try {
+    const u = auth.currentUser;
+    await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, $('#cA').value));
+    await updatePassword(u, $('#cN').value);
+    m.className = 'msg okt'; m.textContent = 'Senha trocada.'; e.target.reset();
+  } catch (err) { m.className = 'msg err'; m.textContent = erroFb(err); }
+});
+
+// tabela de dias (usada pelo funcionário e pelo RH)
+function tabelaDias(dias, rh) {
+  const st = r => r.falta ? '<span class="pill p-bad">Falta</span>' : r.status === 'Abonado' ? `<span class="pill p-int">Abonado</span>` : r.status === 'Incompleto' ? '<span class="pill p-bad">Incompleto</span>' : r.status === 'Trabalhando' ? '<span class="pill p-on">Trabalhando</span>' : r.status ? `<span class="pill p-off">${esc(r.status)}</span>` : '';
+  const rows = dias.filter(r => !r.futuro && !r.antes).map(r => `<tr class="${r.falta ? 'falta' : ''} ${rh ? 'click' : ''}" data-dia="${r.dia}">
+    <td class="num">${dBr(r.dia)}</td>${TIPOS.map(t => `<td class="num">${hm(r.M?.[t])}</td>`).join('')}
+    <td class="r num">${r.trab ? hmin(r.trab) : ''}</td><td class="r num">${r.atraso ? hmin(r.atraso) : ''}</td><td class="r num">${r.extra ? hmin(r.extra) : ''}</td>${rh ? `<td class="r num">${r.desc ? hmin(r.desc) : ''}</td>` : ''}
+    <td>${st(r)}${r.ajuste ? ' <span class="pill p-int">ajustado</span>' : ''}${r.abono?.motivo ? ' <span class="mut" style="font-size:13px">' + esc(r.abono.motivo) + '</span>' : ''}</td></tr>`).join('');
+  return `<div class="scroll"><table><thead><tr><th>Dia</th><th>Entrada</th><th>Saída janta</th><th>Volta janta</th><th>Saída</th><th class="r">Trabalhado</th><th class="r">Atraso</th><th class="r">Extra</th>${rh ? '<th class="r">Desconto</th>' : ''}<th>Situação</th></tr></thead><tbody>${rows || `<tr><td colspan="10" class="mut">Nenhum dia neste mês.</td></tr>`}</tbody></table></div>`;
+}
+
+// ================= RH =================
+let equipe = [], tabR = 'hoje', hojeRegs = [];
+tabs($('#tabsR'), { hoje: '#rHoje', mes: '#rMes', equipe: '#rEquipe', config: '#rConfig' }, t => { tabR = t; renderRH(); });
+
+function iniciaRH() {
+  mostra('vRH');
+  subs.push(onSnapshot(collection(db, 'users'), s => { equipe = s.docs.map(d => ({ id: d.id, ...d.data() })); if (tabR !== 'config' && !editando()) renderRH(); }, e => aviso(erroFb(e))));
+  subs.push(onSnapshot(doc(db, 'config', 'geral'), s => { if (s.exists()) { geral = { ...GERAL_PADRAO, ...s.data() }; temGeral = true; } }));
+  const hoje = dstr(new Date()), ontem = dstr(addD(new Date(), -1));
+  subs.push(onSnapshot(query(collection(db, 'dias'), where('dia', 'in', [ontem, hoje])), s => { hojeRegs = s.docs.map(d => d.data()); if (tabR === 'hoje') renderHoje(); }));
+  if (!temGeral) aviso('Primeiro passo: vá em Configurações e cadastre o local da espetaria (estando lá).');
+  renderRH();
+}
+const editando = () => { const a = document.activeElement; return a && /INPUT|SELECT/.test(a.tagName) && a.closest('#rEquipe,#rConfig,#sheet'); };
+const funcs = () => equipe.filter(u => u.papel !== 'rh' || u.salario > 0).sort((a, b) => a.nome.localeCompare(b.nome));
+
+function renderRH() {
+  if (tabR === 'hoje') renderHoje(); else if (tabR === 'mes') renderMes(); else if (tabR === 'equipe') renderEquipe(); else renderConfig();
+}
+setInterval(() => { if (perfil?.papel === 'rh' && tabR === 'hoje') renderHoje(); }, 60000);
+
+function renderHoje() {
+  const hoje = dstr(new Date()), ontem = dstr(addD(new Date(), -1));
+  const at = funcs().filter(u => u.ativo !== false);
+  if (!at.length) { $('#rHoje').innerHTML = '<div class="card mut">Nenhum funcionário cadastrado ainda. Vá na aba <b>Equipe</b>.</div>'; return; }
+  const linhas = at.map(u => {
+    const rO = hojeRegs.find(r => r.uid === u.id && r.dia === ontem);
+    const eO = rO?.marcas?.entrada?.ts?.toDate?.();
+    const usaOntem = rO && eO && !rO.marcas.saida && Date.now() - eO.getTime() < 16 * 3600e3;
+    const dia = usaOntem ? ontem : hoje;
+    const reg = usaOntem ? rO : hojeRegs.find(r => r.uid === u.id && r.dia === hoje);
+    const r = calcDia(u, dia, reg, geral);
+    const M = r.M;
+    let k = 'off', txt = r.status || 'Folga';
+    if (r.falta) { k = 'bad'; txt = 'Falta'; }
+    else if (M.saida) { txt = 'Saiu às ' + hm(M.saida); }
+    else if (M.saida_janta && !M.volta_janta) { k = 'int'; txt = 'Na janta desde ' + hm(M.saida_janta); }
+    else if (M.entrada) { k = 'on'; txt = 'Trabalhando desde ' + hm(M.entrada); }
+    else if (r.status === 'Não bateu ainda') { k = 'bad'; txt = 'Ainda não chegou'; }
+    else if (r.folga) txt = 'Folga';
+    else txt = 'Entra às ' + u.entrada;
+    return { u, r, k, txt };
+  });
+  const ord = { on: 0, int: 1, bad: 2, off: 3 }; linhas.sort((a, b) => ord[a.k] - ord[b.k]);
+  const n = k => linhas.filter(x => x.k === k).length;
+  $('#rHoje').innerHTML = `<div class="kpis"><div class="kpi"><div class="big">${n('on')}</div><span>trabalhando</span></div><div class="kpi"><div class="big">${n('int')}</div><span>na janta</span></div><div class="kpi"><div class="big">${n('bad')}</div><span>faltando / atrasados</span></div></div>
+  <div class="list">${linhas.map(({ u, r, k, txt }) => `<div class="row"><div><h3>${esc(u.nome)}</h3><div class="sub">${TIPOS.filter(t => r.M[t]).map(t => CURTO[t] + ' ' + hm(r.M[t])).join(' · ') || 'Horário ' + esc(u.entrada) + '–' + esc(u.saida)}${r.atraso ? ' · <b style="color:var(--bad)">atraso ' + hmin(r.atraso) + '</b>' : ''}</div></div><span class="pill p-${k}">${esc(txt)}</span></div>`).join('')}</div>`;
+}
+
+// ----- fechamento do mês -----
+let mesR = mesAtual(), selU = '', regsMes = {};
+async function renderMes() {
+  const box = $('#rMes');
+  box.innerHTML = `<div class="bar"><div><label for="rM">Mês</label><input type="month" id="rM" value="${mesR}"></div>
+    <div><label for="rU">Funcionário</label><select id="rU"><option value="">Todos (resumo)</option>${funcs().map(u => `<option value="${esc(u.id)}" ${u.id === selU ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div></div>
+    <div class="fact" style="margin:0 0 14px"><button class="btn sm" id="bCsv">Baixar planilha</button><button class="btn g sm" id="bPrint">Imprimir / PDF</button></div>
+    <div id="rOut"><p class="mut">Calculando…</p></div>`;
+  $('#rM').addEventListener('change', e => { mesR = e.target.value || mesAtual(); renderMes(); });
+  $('#rU').addEventListener('change', e => { selU = e.target.value; desenhaMes(); });
+  $('#bPrint').addEventListener('click', () => window.print());
+  $('#bCsv').addEventListener('click', baixarCsv);
+  try {
+    const q = await getDocs(query(collection(db, 'dias'), where('mes', '==', mesR)));
+    regsMes = {}; q.forEach(d => { const x = d.data(); (regsMes[x.uid] ??= {})[x.dia] = { ...x, _id: d.id }; });
+    desenhaMes();
+  } catch (err) { $('#rOut').innerHTML = `<p class="msg err">${esc(erroFb(err))}</p>`; }
+}
+function calcTodos() { return funcs().map(u => ({ u, ...calcMes(u, mesR, regsMes[u.id] || {}, geral) })).filter(x => x.u.ativo !== false || x.t.trabalhados > 0); }
+function desenhaMes() {
+  const head = `<div class="printhead"><h2>Espeto do Chef – Cartão de ponto</h2><p>${esc(nomeMes(mesR))}</p></div>`;
+  if (!selU) {
+    const all = calcTodos();
+    const tot = all.reduce((a, x) => (a.e += x.t.vExtra, a.d += x.t.vDesc + x.t.vFaltas, a), { e: 0, d: 0 });
+    $('#rOut').innerHTML = head + `<div class="kpis"><div class="kpi"><div class="big num">${brl(tot.e)}</div><span>em horas extras</span></div><div class="kpi"><div class="big num">${brl(tot.d)}</div><span>em descontos</span></div></div>
+    <div class="scroll"><table><thead><tr><th>Funcionário</th><th class="r">Dias</th><th class="r">Faltas</th><th class="r">Atraso</th><th class="r">H. extra</th><th class="r">Desc. horas</th><th class="r">Valor extras</th><th class="r">Desc. atrasos</th><th class="r">Desc. faltas</th><th class="r">Saldo</th><th>Pendências</th></tr></thead>
+    <tbody>${all.map(({ u, t }) => `<tr class="click" data-u="${esc(u.id)}"><td>${esc(u.nome)}</td><td class="r">${t.trabalhados}</td><td class="r">${t.faltas}</td><td class="r num">${hmin(t.atraso)}</td><td class="r num">${hmin(t.extra)}</td><td class="r num">${hmin(t.desc)}</td><td class="r num">${brl(t.vExtra)}</td><td class="r num">-${brl(t.vDesc)}</td><td class="r num">-${brl(t.vFaltas)}</td><td class="r num"><b>${brl(t.saldo)}</b></td><td>${t.incompletos ? `<span class="pill p-bad">${t.incompletos} incompleto${t.incompletos > 1 ? 's' : ''}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    <p class="note">Toque num funcionário para ver o cartão dia a dia, corrigir marcações ou abonar faltas. Valor da hora = salário ÷ ${geral.divisor}; extra com ${geral.pct}% a mais; falta = 1/30 do salário; tolerância de ${geral.tol} min por dia. Não inclui adicional noturno nem perda do DSR: confira com o contador.</p>`;
+    return;
+  }
+  const u = equipe.find(x => x.id === selU); if (!u) return;
+  const { dias, t } = calcMes(u, mesR, regsMes[u.id] || {}, geral);
+  $('#rOut').innerHTML = head + `<h3 style="margin-bottom:10px">${esc(u.nome)} <span class="mut" style="font:16px Archivo">· ${esc(u.entrada)}–${esc(u.saida)} · salário ${brl(+u.salario)}</span></h3>
+  <div class="kpis"><div class="kpi"><div class="big">${t.faltas}</div><span>faltas (-${brl(t.vFaltas)})</span></div><div class="kpi"><div class="big num">${hmin(t.atraso)}</div><span>atraso</span></div>
+  <div class="kpi"><div class="big num">${hmin(t.extra)}</div><span>extra (+${brl(t.vExtra)})</span></div><div class="kpi"><div class="big num">${hmin(t.desc)}</div><span>a descontar (-${brl(t.vDesc)})</span></div>
+  <div class="kpi"><div class="big num">${brl(t.saldo)}</div><span>saldo do mês</span></div></div>
+  ${tabelaDias(dias, true)}<p class="note">Toque num dia para corrigir os horários ou abonar (atestado, folga combinada, feriado).</p>`;
+}
+$('#rMes').addEventListener('click', e => {
+  const tu = e.target.closest('tr[data-u]'); if (tu) { selU = tu.dataset.u; $('#rU').value = selU; desenhaMes(); return; }
+  const td = e.target.closest('tr[data-dia]'); if (td && selU) abreAjuste(selU, td.dataset.dia);
+});
+function baixarCsv() {
+  const q = v => '"' + String(v).replace(/"/g, '""') + '"';
+  let linhas;
+  if (!selU) {
+    linhas = [['Funcionário', 'Dias trabalhados', 'Faltas', 'Atraso', 'Horas extras', 'Horas a descontar', 'Valor extras', 'Desconto atrasos', 'Desconto faltas', 'Saldo']];
+    for (const { u, t } of calcTodos()) linhas.push([u.nome, t.trabalhados, t.faltas, hmin(t.atraso), hmin(t.extra), hmin(t.desc), t.vExtra.toFixed(2).replace('.', ','), t.vDesc.toFixed(2).replace('.', ','), t.vFaltas.toFixed(2).replace('.', ','), t.saldo.toFixed(2).replace('.', ',')]);
+  } else {
+    const u = equipe.find(x => x.id === selU);
+    const { dias } = calcMes(u, mesR, regsMes[u.id] || {}, geral);
+    linhas = [['Dia', 'Entrada', 'Saída janta', 'Volta janta', 'Saída', 'Trabalhado', 'Atraso', 'Extra', 'Desconto', 'Situação']];
+    for (const r of dias.filter(r => !r.futuro && !r.antes)) linhas.push([r.dia.split('-').reverse().join('/'), ...TIPOS.map(t => hm(r.M[t])), hmin(r.trab || 0), hmin(r.atraso || 0), hmin(r.extra || 0), hmin(r.desc || 0), r.status]);
+  }
+  const csv = '﻿' + linhas.map(l => l.map(q).join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `ponto_${mesR}${selU ? '_' + (equipe.find(x => x.id === selU)?.nome || '').replace(/\s+/g, '_') : ''}.csv`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ----- ajuste de um dia (RH) -----
+let aj = null;
+function abreAjuste(uid, dia) {
+  const u = equipe.find(x => x.id === uid); const reg = regsMes[uid]?.[dia];
+  aj = { u, dia, reg };
+  const v = t => hm(reg?.marcas?.[t]?.ts?.toDate?.());
+  $('#sheet').innerHTML = `<h3>${esc(u.nome)}</h3><p class="mut">${dBr(dia)} · horário ${esc(u.entrada)}–${esc(u.saida)}</p>
+  <form id="fAj"><div class="grid2">${TIPOS.map(t => `<div><label for="aj_${t}">${NOMES[t]}</label><input type="time" id="aj_${t}" value="${v(t)}"></div>`).join('')}</div>
+  <p class="note">Horários depois da meia-noite contam no dia seguinte automaticamente. Deixe vazio para apagar uma marcação.</p>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="ajAb" ${reg?.abono ? 'checked' : ''}> Abonar este dia (não conta falta nem desconto)</label>
+  <label for="ajMot">Motivo</label><input id="ajMot" placeholder="Atestado, feriado, folga combinada…" value="${esc(reg?.abono?.motivo || '')}">
+  <div class="msg err" id="ajMsg"></div>
+  <div class="fact"><button class="btn">Salvar</button><button type="button" class="btn g" id="ajX">Cancelar</button></div></form>`;
+  $('#modal').classList.remove('hide');
+}
+const fechaModal = () => { $('#modal').classList.add('hide'); aj = null; };
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal' || e.target.id === 'ajX') fechaModal(); });
+$('#sheet').addEventListener('submit', async e => {
+  if (e.target.id !== 'fAj') return; e.preventDefault();
+  const { u, dia, reg } = aj; const base = pD(dia);
+  const refMin = tmin($('#aj_entrada').value || u.entrada);
+  const marcas = {};
+  for (const t of TIPOS) {
+    const val = $('#aj_' + t).value; if (!val) continue;
+    const old = reg?.marcas?.[t];
+    const oldD = old?.ts?.toDate?.();
+    if (old && hm(oldD) === val) { marcas[t] = old; continue; }
+    let min = tmin(val); if (t !== 'entrada' && min < refMin - 120) min += 1440; // depois da meia-noite
+    marcas[t] = { ts: Timestamp.fromDate(new Date(base.getFullYear(), base.getMonth(), base.getDate(), 0, min)), ajuste: true, por: perfil.id };
+  }
+  const body = { uid: u.id, dia, mes: dia.slice(0, 7), marcas, ultima: TIPOS.filter(t => marcas[t]).pop() || null };
+  if ($('#ajAb').checked) body.abono = { motivo: $('#ajMot').value.trim() || 'Abonado', por: perfil.id };
+  try { await setDoc(doc(db, 'dias', u.id + '_' + dia), body); (regsMes[u.id] ??= {})[dia] = body; fechaModal(); desenhaMes(); }
+  catch (err) { $('#ajMsg').textContent = erroFb(err); }
+});
+
+// ----- equipe -----
+let editId = null;
+function renderEquipe() {
+  const u = editId ? equipe.find(x => x.id === editId) : null;
+  const v = (k, d = '') => esc(u ? (u[k] ?? d) : d);
+  const folgas = u ? (u.folgas || []) : [1];
+  $('#rEquipe').innerHTML = `<form class="card" id="fEq" style="margin-bottom:18px"><h3>${u ? 'Editar ' + esc(u.nome) : 'Cadastrar funcionário'}</h3>
+  <div class="grid2">
+    <div><label for="qNome">Nome completo</label><input id="qNome" required value="${v('nome')}"></div>
+    ${u ? `<div><label>Usuário de acesso</label><input value="${v('usuario')}" disabled></div>` : `<div><label for="qUser">Usuário ou e-mail (para entrar)</label><input id="qUser" autocapitalize="none" required placeholder="joao.silva"></div>
+    <div><label for="qSenha">Senha inicial (mínimo 6)</label><input id="qSenha" minlength="6" required></div>`}
+    <div><label for="qSal">Salário mensal (R$)</label><input id="qSal" type="number" min="0" step="0.01" value="${v('salario', '')}"></div>
+    <div><label for="qE">Horário de entrada</label><input id="qE" type="time" required value="${v('entrada', '17:00')}"></div>
+    <div><label for="qS">Horário de saída</label><input id="qS" type="time" required value="${v('saida', '23:30')}"></div>
+    <div><label for="qI">Intervalo da janta (minutos)</label><input id="qI" type="number" min="0" max="180" value="${v('intervalo', 60)}"></div>
+    <div><label for="qIni">Início no app (não conta falta antes)</label><input id="qIni" type="date" value="${v('inicio', dstr(new Date()))}"></div>
+    <div><label for="qPap">Tipo de acesso</label><select id="qPap"><option value="func">Colaborador (só o próprio cartão)</option><option value="rh" ${u?.papel === 'rh' ? 'selected' : ''}>RH (vê todos)</option></select></div>
+  </div>
+  <label>Dias de folga</label><div class="dias">${DSEM.map((d, i) => `<label><input type="checkbox" name="fg" value="${i}" ${folgas.includes(i) ? 'checked' : ''}>${d}</label>`).join('')}</div>
+  <div class="msg err" id="qMsg"></div>
+  <div class="fact"><button class="btn">${u ? 'Salvar alterações' : 'Cadastrar'}</button>${u ? '<button type="button" class="btn g" id="qCanc">Cancelar</button>' : ''}</div></form>
+  <div class="list">${[...equipe].sort((a, b) => (a.ativo === false) - (b.ativo === false) || a.nome.localeCompare(b.nome)).map(x => `<div class="row"><div><h3>${esc(x.nome)} ${x.papel === 'rh' ? '<span class="pill p-int">RH</span>' : ''} ${x.ativo === false ? '<span class="pill p-off">desativado</span>' : ''}</h3>
+    <div class="sub">Usuário: ${esc(x.usuario)} · ${esc(x.entrada)}–${esc(x.saida)} · folga: ${(x.folgas || []).map(i => DSEM[i]).join(', ') || 'nenhuma'}${x.salario ? ' · ' + brl(+x.salario) : ''} · celular: ${x.device ? 'vinculado' : 'livre (vincula no próximo login)'}</div></div>
+    <div class="fact" style="margin:0"><button class="btn g sm" data-ed="${esc(x.id)}">Editar</button>${x.papel !== 'rh' ? `<button class="btn g sm" data-dev="${esc(x.id)}">Liberar novo celular</button>` : ''}${x.id !== perfil.id ? `<button class="btn g sm" data-at="${esc(x.id)}">${x.ativo === false ? 'Reativar' : 'Desativar'}</button>` : ''}</div></div>`).join('')}</div>
+  <p class="note">Esqueceu a senha? Quem tem e-mail usa "Esqueci a senha" no login. Quem entra só com usuário: desative o cadastro e crie um novo usuário.</p>`;
+}
+$('#rEquipe').addEventListener('click', async e => {
+  const t = e.target;
+  if (t.id === 'qCanc') { editId = null; renderEquipe(); }
+  if (t.dataset.ed) { editId = t.dataset.ed; renderEquipe(); scrollTo({ top: 0, behavior: 'smooth' }); }
+  if (t.dataset.dev) { t.disabled = true; try { await updateDoc(doc(db, 'users', t.dataset.dev), { device: null }); aviso(''); } catch (err) { aviso(erroFb(err)); } }
+  if (t.dataset.at) { const x = equipe.find(y => y.id === t.dataset.at); t.disabled = true; try { await updateDoc(doc(db, 'users', x.id), { ativo: x.ativo === false }); } catch (err) { aviso(erroFb(err)); } }
+});
+async function criaConta(email, senha) {
+  const app2 = initializeApp(firebaseConfig, 'cad' + Date.now());
+  const a2 = initializeAuth(app2, { persistence: inMemoryPersistence });
+  if (EMU) connectAuthEmulator(a2, 'http://127.0.0.1:9099', { disableWarnings: true });
+  try { const c = await createUserWithEmailAndPassword(a2, email, senha); return c.user.uid; }
+  finally { try { await signOut(a2); } catch (e) { } await deleteApp(app2); }
+}
+$('#rEquipe').addEventListener('submit', async e => {
+  e.preventDefault(); const m = $('#qMsg'); m.textContent = '';
+  const b = e.target.querySelector('.btn'); b.disabled = true;
+  const dados = {
+    nome: $('#qNome').value.trim(), salario: +$('#qSal').value || 0, entrada: $('#qE').value, saida: $('#qS').value,
+    intervalo: +$('#qI').value || 0, inicio: $('#qIni').value || dstr(new Date()), papel: $('#qPap').value,
+    folgas: [...document.querySelectorAll('input[name=fg]:checked')].map(x => +x.value)
+  };
+  try {
+    if (editId) { await updateDoc(doc(db, 'users', editId), dados); }
+    else {
+      const usuario = $('#qUser').value.trim();
+      const uid = await criaConta(emailDe(usuario), $('#qSenha').value);
+      await setDoc(doc(db, 'users', uid), { ...dados, usuario, ativo: true, device: null });
+    }
+    editId = null; renderEquipe();
+  } catch (err) { m.textContent = erroFb(err); b.disabled = false; }
+});
+
+// ----- configurações -----
+function renderConfig() {
+  const g = geral;
+  $('#rConfig').innerHTML = `<form class="card" id="fCfg" style="max-width:640px"><h3>Local da espetaria</h3>
+  <p class="mut">${esc(ENDERECO)}</p>
+  <p class="mut">Estando <b>dentro da espetaria</b>, toque no botão abaixo para gravar o ponto exato. Só dá para bater o ponto dentro do raio.</p>
+  <div class="grid2"><div><label for="gLat">Latitude</label><input id="gLat" inputmode="decimal" value="${g.lat ?? ''}" required></div><div><label for="gLng">Longitude</label><input id="gLng" inputmode="decimal" value="${g.lng ?? ''}" required></div></div>
+  <div class="fact"><button type="button" class="btn g" id="gAqui">Usar a localização deste celular</button>${g.lat != null ? `<a class="btn g" style="text-decoration:none;display:inline-flex;align-items:center" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${+g.lat},${+g.lng}">Ver no mapa</a>` : ''}</div>
+  <div class="grid2"><div><label for="gRaio">Raio permitido (metros)</label><input id="gRaio" type="number" min="20" max="1000" value="${g.raio}"></div>
+  <div><label for="gTol">Tolerância por dia (minutos)</label><input id="gTol" type="number" min="0" max="30" value="${g.tol}"></div>
+  <div><label for="gDiv">Divisor do valor da hora</label><input id="gDiv" type="number" min="100" max="300" value="${g.divisor}"></div>
+  <div><label for="gPct">Acréscimo da hora extra (%)</label><input id="gPct" type="number" min="0" max="200" value="${g.pct}"></div></div>
+  <p class="note">Raio de 50 m: dentro do salão o GPS às vezes erra 20 a 40 m; se alguém não conseguir bater, peça para ir perto da porta. Divisor 220 = jornada de 44 h semanais. Tolerância da CLT: até 10 min por dia.</p>
+  <div class="msg" id="gMsg"></div><button class="btn full">Salvar configurações</button></form>`;
+}
+$('#rConfig').addEventListener('click', e => {
+  if (e.target.id !== 'gAqui') return;
+  const m = $('#gMsg'); m.className = 'msg'; m.textContent = 'Buscando localização…';
+  navigator.geolocation.getCurrentPosition(p => {
+    $('#gLat').value = p.coords.latitude.toFixed(6); $('#gLng').value = p.coords.longitude.toFixed(6);
+    m.className = 'msg okt'; m.textContent = `Localização capturada (precisão de ${Math.round(p.coords.accuracy)} m). Toque em Salvar.`;
+  }, err => { m.className = 'msg err'; m.textContent = 'Não foi possível pegar a localização. Permita o acesso e ligue o GPS.'; }, { enableHighAccuracy: true, timeout: 20000 });
+});
+$('#rConfig').addEventListener('submit', async e => {
+  e.preventDefault(); const m = $('#gMsg');
+  const lat = parseFloat($('#gLat').value.replace(',', '.')), lng = parseFloat($('#gLng').value.replace(',', '.'));
+  if (!isFinite(lat) || !isFinite(lng)) { m.className = 'msg err'; m.textContent = 'Latitude e longitude inválidas.'; return; }
+  const g = { lat, lng, cosLat: Math.cos(lat * Math.PI / 180), raio: +$("#gRaio").value || 50, tol: +$('#gTol').value || 0, divisor: +$('#gDiv').value || 220, pct: +$('#gPct').value || 0 };
+  try { await setDoc(doc(db, 'config', 'geral'), g); geral = { ...GERAL_PADRAO, ...g }; temGeral = true; aviso(''); m.className = 'msg okt'; m.textContent = 'Configurações salvas.'; renderConfig(); }
+  catch (err) { m.className = 'msg err'; m.textContent = erroFb(err); }
+});
