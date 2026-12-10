@@ -23,7 +23,7 @@ export const FERIADOS_NACIONAIS = [
   ['2027-05-01', 'Dia do Trabalho'], ['2027-09-07', 'Independência'], ['2027-10-12', 'Nossa Senhora Aparecida'],
   ['2027-11-02', 'Finados'], ['2027-11-15', 'Proclamação da República'], ['2027-11-20', 'Consciência Negra'], ['2027-12-25', 'Natal']
 ].map(([d, n]) => ({ d, n }));
-export const listaFeriados = g => Array.isArray(g?.feriados) ? g.feriados : FERIADOS_NACIONAIS;
+export const listaFeriados = g => Array.isArray(g?.feriados) ? g.feriados : [];
 export const feriadoDe = (g, dia) => listaFeriados(g).find(f => f.d === dia)?.n || null;
 
 const toDate = v => !v ? null : v instanceof Date ? v : typeof v.toDate === 'function' ? v.toDate() : typeof v === 'number' ? new Date(v) : null;

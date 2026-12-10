@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1796928643";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, calcDia, calcMes, distancia } from "./calc.js?v=1796928643";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1796932049";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, calcDia, calcMes, distancia } from "./calc.js?v=1796932049";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -397,6 +397,7 @@ function renderHoje() {
     else if (M.saida) { txt = 'Saiu às ' + hm(M.saida); }
     else if (M.saida_janta && !M.volta_janta) { k = 'int'; txt = 'Na janta desde ' + hm(M.saida_janta); }
     else if (M.entrada) { k = 'on'; txt = 'Trabalhando desde ' + hm(M.entrada); }
+    else if (r.feriado) txt = 'Feriado';
     else if (r.status === 'Não bateu ainda') { k = 'bad'; txt = 'Ainda não chegou'; }
     else if (r.folga) txt = 'Folga';
     else txt = 'Entra às ' + u.entrada;
@@ -404,7 +405,9 @@ function renderHoje() {
   });
   const ord = { on: 0, int: 1, bad: 2, off: 3 }; linhas.sort((a, b) => ord[a.k] - ord[b.k]);
   const n = k => linhas.filter(x => x.k === k).length;
-  $('#rHoje').innerHTML = `<div class="kpis"><div class="kpi"><div class="big">${n('on')}</div><span>trabalhando</span></div><div class="kpi"><div class="big">${n('int')}</div><span>na janta</span></div><div class="kpi"><div class="big">${n('bad')}</div><span>faltando / atrasados</span></div></div>
+  const ferHoje = !!feriadoDe(geral, hoje);
+  $('#rHoje').innerHTML = `<div class="card ferbox ${ferHoje ? 'on' : ''}"><div><b>${ferHoje ? 'Hoje está marcado como feriado' : 'Hoje é feriado?'}</b><span>${ferHoje ? 'Quem trabalhar recebe as horas com 100% a mais. Quem não vier não leva falta.' : 'Se for, toque no botão: as horas de hoje passam a valer 100% a mais.'}</span></div><button class="btn ${ferHoje ? 'g' : ''} sm" id="bFerHoje">${ferHoje ? 'Desmarcar' : 'Marcar hoje como feriado'}</button></div>
+  <div class="kpis"><div class="kpi"><div class="big">${n('on')}</div><span>trabalhando</span></div><div class="kpi"><div class="big">${n('int')}</div><span>na janta</span></div><div class="kpi"><div class="big">${n('bad')}</div><span>faltando / atrasados</span></div></div>
   <div class="list">${linhas.map(({ u, r, k, txt, dia }) => `<div class="row"><div><h3>${esc(u.nome)}</h3><div class="sub">${TIPOS.filter(t => r.M[t]).map(t => CURTO[t] + ' ' + hm(r.M[t])).join(' · ') || 'Horário ' + esc(u.entrada) + '–' + esc(u.saida)}${r.atraso ? ' · <b style="color:var(--bad)">atraso ' + hmin(r.atraso) + '</b>' : ''}</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pill p-${k}">${esc(txt)}</span><button class="btn g sm" data-corr="${esc(u.id)}" data-dia="${dia}">Corrigir</button></div></div>`).join('')}</div>`;
 }
 
@@ -482,7 +485,7 @@ function desenhaMes() {
     $('#rOut').innerHTML = head + `<div class="kpis"><div class="kpi"><div class="big num">${brl(tot.e)}</div><span>em horas extras</span></div><div class="kpi"><div class="big num">${brl(tot.d)}</div><span>em descontos</span></div></div>
     <div class="scroll"><table><thead><tr><th>Funcionário</th><th class="r">Dias</th><th class="r">Faltas</th><th class="r">Atraso</th><th class="r">Extra 50%</th><th class="r">Extra 100%</th><th class="r">Horas a menos</th><th class="r">+ Extras</th><th class="r">− Descontos</th><th class="r">Total</th><th>Pendências</th></tr></thead>
     <tbody>${all.map(({ u, t }) => `<tr class="click" data-u="${esc(u.id)}"><td>${esc(u.nome)}</td><td class="r">${t.trabalhados}</td><td class="r">${t.faltas}</td><td class="r num">${hmin(t.atraso)}</td><td class="r num">${hmin(t.extra)}</td><td class="r num">${hmin(t.extra100)}</td><td class="r num">${hmin(t.desc)}</td><td class="r num">${vbrl(u, t.vExtra)}</td><td class="r num">${vbrl(u, t.vDesc + t.vFaltas)}</td><td class="r num"><b>${vbrl(u, t.saldo)}</b></td><td>${t.incompletos ? `<span class="pill p-bad">${t.incompletos} sem saída</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
-    <p class="note">Toque num funcionário para ver o cartão dia a dia. Valor da hora = salário ÷ ${geral.divisor || 220}. Hora extra com ${geral.pct ?? 50}% a mais; em feriado ou folga trabalhada, ${geral.pctFeriado ?? 100}% a mais. Falta desconta 1/30 do salário. Tolerância de ${geral.tol} min por dia. Sem adicional noturno. "—" = salário não cadastrado (aba Equipe).</p>`;
+    <p class="note">Toque num funcionário para ver o cartão dia a dia. Valor da hora = salário ÷ 220. Hora extra com 50% a mais; em feriado ou folga trabalhada, 100% a mais. Falta desconta 1/30 do salário. Tolerância de ${geral.tol} min por dia. Sem adicional noturno. "—" = salário não cadastrado (aba Equipe).</p>`;
     return;
   }
   const u = equipe.find(x => x.id === selU); if (!u) return;
@@ -531,6 +534,7 @@ function abreAjuste(uid, dia) {
   $('#sheet').innerHTML = `<h3>${esc(u.nome)}</h3><p class="mut">${dBr(dia)} · horário ${esc(u.entrada)}–${esc(u.saida)}</p>
   <form id="fAj"><div class="grid2">${TIPOS.map(t => `<div><label for="aj_${t}">${NOMES[t]}</label><input type="time" id="aj_${t}" value="${v(t)}"></div>`).join('')}</div>
   <p class="note">Horários depois da meia-noite contam no dia seguinte automaticamente. Deixe vazio para apagar uma marcação.</p>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="ajFer" ${feriadoDe(geral, dia) ? 'checked' : ''}> Foi feriado (paga 100% e não conta falta) – vale para todos</label>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="ajAb" ${reg?.abono ? 'checked' : ''}> Abonar este dia (não conta falta nem desconto)</label>
   <label for="ajMot">Motivo</label><input id="ajMot" placeholder="Atestado, feriado, folga combinada…" value="${esc(reg?.abono?.motivo || '')}">
   <div class="msg err" id="ajMsg"></div>
@@ -546,7 +550,12 @@ $('#modal').addEventListener('click', async e => {
     catch (err) { $('#ajMsg').textContent = erroFb(err); }
   }
 });
-$('#rHoje').addEventListener('click', e => {
+$('#rHoje').addEventListener('click', async e => {
+  if (e.target.id === 'bFerHoje') {
+    const hoje = dstr(new Date()); e.target.disabled = true;
+    try { await marcaFeriado(hoje, !feriadoDe(geral, hoje)); renderHoje(); } catch (err) { e.target.disabled = false; aviso(erroFb(err)); }
+    return;
+  }
   const b = e.target.closest('[data-corr]'); if (!b) return;
   const reg = hojeRegs.find(r => r.uid === b.dataset.corr && r.dia === b.dataset.dia);
   (regsMes[b.dataset.corr] ??= {})[b.dataset.dia] = reg; if (!reg) delete regsMes[b.dataset.corr][b.dataset.dia];
@@ -567,7 +576,10 @@ $('#sheet').addEventListener('submit', async e => {
   }
   const body = { uid: u.id, dia, mes: dia.slice(0, 7), marcas, ultima: TIPOS.filter(t => marcas[t]).pop() || null };
   if ($('#ajAb').checked) body.abono = { motivo: $('#ajMot').value.trim() || 'Abonado', por: perfil.id };
-  try { await setDoc(doc(db, 'dias', u.id + '_' + dia), body); (regsMes[u.id] ??= {})[dia] = body; fechaModal(); if (tabR === 'mes') desenhaMes(); else if (tabR === 'plan') desenhaPlan(); }
+  try {
+    const ferAgora = $('#ajFer').checked;
+    if (ferAgora !== !!feriadoDe(geral, dia)) await marcaFeriado(dia, ferAgora);
+    await setDoc(doc(db, 'dias', u.id + '_' + dia), body); (regsMes[u.id] ??= {})[dia] = body; fechaModal(); if (tabR === 'mes') desenhaMes(); else if (tabR === 'plan') desenhaPlan(); }
   catch (err) { $('#ajMsg').textContent = erroFb(err); }
 });
 
@@ -686,16 +698,6 @@ function renderConfig() {
 </div>
   <p class="note">Raio de 50 m: dentro do salão o GPS às vezes erra 20 a 40 m; se alguém não conseguir bater, peça para ir perto da porta. Tolerância da CLT: até 10 min por dia.</p>
   <div class="msg" id="gMsg"></div><button class="btn full">Salvar configurações</button></form>
-  <form class="card" id="fVal" style="max-width:640px;margin-top:16px"><h3>Valores</h3>
-  <p class="mut">Usados no fechamento do mês. O salário de cada um é cadastrado na aba Equipe. Valor da hora = salário ÷ 220.</p>
-  <div class="grid2"><div><label for="vPct">Hora extra normal (% a mais)</label><input id="vPct" type="number" min="0" max="200" value="${g.pct ?? 50}"></div>
-  <div><label for="vFer">Feriado e folga trabalhada (% a mais)</label><input id="vFer" type="number" min="0" max="300" value="${g.pctFeriado ?? 100}"></div></div>
-  <div class="msg" id="vMsg"></div><button class="btn full">Salvar valores</button></form>
-  <div class="card" style="max-width:640px;margin-top:16px"><h3>Feriados</h3>
-  <p class="mut">Em feriado, quem não trabalha não leva falta, e quem trabalha recebe as horas com ${g.pctFeriado ?? 100}% a mais. Já vêm os feriados nacionais; inclua os de Ribeirão Preto e de SP.</p>
-  <div id="ferLista">${listaFeriados(g).filter(f => f.d >= dstr(new Date()).slice(0, 4) + '-01-01').sort((a, b) => a.d.localeCompare(b.d)).map(f => `<div class="mk"><span><b class="num">${f.d.split('-').reverse().join('/')}</b> · ${esc(f.n)}</span><button type="button" class="btn g sm" data-fdel="${f.d}">Remover</button></div>`).join('')}</div>
-  <form id="fFer" class="grid2" style="margin-top:10px"><div><label for="fD">Data</label><input id="fD" type="date" required></div><div><label for="fN">Nome</label><input id="fN" required placeholder="ex.: Aniversário da cidade"></div></form>
-  <div class="msg" id="fMsg"></div><button type="button" class="btn full" id="fAdd">Incluir feriado</button></div>
   <form class="card" id="fCod" style="max-width:640px;margin-top:16px"><h3>Código do RH</h3>
   <p class="mut">Quem abrir o link do RH sem cadastro precisa deste código para se cadastrar. Passe só para quem cuida do RH.</p>
   <label for="cCod">Código</label><input id="cCod" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" minlength="4" required placeholder="mínimo 4 letras ou números">
@@ -703,18 +705,14 @@ function renderConfig() {
   <div class="msg" id="cMsg2"></div><button class="btn full">Salvar código</button></form>`;
   getDoc(doc(db, 'config', 'codigoRH')).then(s => { if (s.exists() && $('#cCod') && !$('#cCod').value) $('#cCod').value = s.data().codigo || ''; }).catch(() => { });
 }
-async function salvaFeriados(lista, msg) {
-  const m = $('#fMsg');
-  try { await setDoc(doc(db, 'config', 'geral'), { feriados: lista }, { merge: true }); geral = { ...geral, feriados: lista }; renderConfig(); const m2 = $('#fMsg'); if (m2) { m2.className = 'msg okt'; m2.textContent = msg; } }
-  catch (err) { m.className = 'msg err'; m.textContent = erroFb(err); }
+async function marcaFeriado(dia, sim) {
+  const lista = listaFeriados(geral).filter(f => f.d !== dia);
+  if (sim) lista.push({ d: dia, n: 'Feriado' });
+  lista.sort((a, b) => a.d.localeCompare(b.d));
+  await setDoc(doc(db, 'config', 'geral'), { feriados: lista }, { merge: true });
+  geral = { ...geral, feriados: lista };
 }
 $('#rConfig').addEventListener('click', e => {
-  if (e.target.dataset.fdel) { salvaFeriados(listaFeriados(geral).filter(f => f.d !== e.target.dataset.fdel), 'Feriado removido.'); return; }
-  if (e.target.id === 'fAdd') {
-    const d = $('#fD').value, n = $('#fN').value.trim();
-    if (!d || !n) { $('#fMsg').className = 'msg err'; $('#fMsg').textContent = 'Preencha a data e o nome.'; return; }
-    salvaFeriados([...listaFeriados(geral).filter(f => f.d !== d), { d, n }].sort((a, b) => a.d.localeCompare(b.d)), 'Feriado incluído.'); return;
-  }
   if (e.target.id !== 'gAqui') return;
   const m = $('#gMsg'); m.className = 'msg'; m.textContent = 'Buscando localização…';
   navigator.geolocation.getCurrentPosition(p => {
