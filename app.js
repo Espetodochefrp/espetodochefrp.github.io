@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1796945651";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, calcDia, calcMes, distancia } from "./calc.js?v=1796945651";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1796946046";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, calcDia, calcMes, distancia } from "./calc.js?v=1796946046";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -449,11 +449,12 @@ async function renderMes() {
   const box = $('#rMes');
   box.innerHTML = `<div class="bar"><div><label for="rM">Mês</label><input type="month" id="rM" value="${mesR}"></div>
     <div><label for="rU">Funcionário</label><select id="rU"><option value="">Todos (resumo)</option>${funcs().map(u => `<option value="${esc(u.id)}" ${u.id === selU ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div></div>
-    <div class="fact" style="margin:0 0 14px"><button class="btn sm" id="bCsv">Baixar planilha</button><button class="btn g sm" id="bPrint">Imprimir / PDF</button></div>
+    <div class="fact" style="margin:0 0 14px"><button class="btn sm" id="bEspelho">Espelho de ponto para assinar (PDF)</button><button class="btn g sm" id="bCsv">Baixar planilha</button><button class="btn g sm" id="bPrint">Imprimir resumo</button></div>
     <div id="rOut"><p class="mut">Calculando…</p></div>`;
   $('#rM').addEventListener('change', e => { mesR = e.target.value || mesAtual(); renderMes(); });
   $('#rU').addEventListener('change', e => { selU = e.target.value; desenhaMes(); });
   $('#bPrint').addEventListener('click', () => window.print());
+  $('#bEspelho').addEventListener('click', () => imprimeEspelho(selU ? funcs().filter(u => u.id === selU) : calcTodos().map(x => x.u)));
   $('#bCsv').addEventListener('click', baixarCsv);
   try { await carregaMes(); desenhaMes(); } catch (err) { $('#rOut').innerHTML = `<p class="msg err">${esc(erroFb(err))}</p>`; }
 }
@@ -507,6 +508,35 @@ function baixa(linhas, nome) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+// ----- espelho de ponto para assinatura -----
+function espelhoHTML(u) {
+  const { dias, t } = calcMes(u, mesR, regsMes[u.id] || {}, geral);
+  const fol = (u.folgas || []).map(i => DSEM[i]).join(', ') || 'nenhuma';
+  const sit = r => r.falta ? 'FALTA' : r.abono ? 'Abonado' + (r.abono.motivo ? ' – ' + esc(r.abono.motivo) : '') : r.feriado && !r.trab ? 'Feriado' : r.folga && !r.trab ? 'Folga' : r.status === 'Incompleto' ? 'Sem saída' : r.status === 'Trabalhou no feriado' ? 'Feriado trabalhado' : r.status === 'Trabalhou na folga' ? 'Folga trabalhada' : '';
+  const linhas = dias.map(r => `<tr class="${r.falta ? 'f' : ''} ${r.folga || r.feriado ? 'fo' : ''}"><td>${dBr(r.dia)}</td>${TIPOS.map(tp => `<td>${r.futuro ? '' : hm(r.M?.[tp])}${r.M?.[tp] && r.ajuste ? '' : ''}</td>`).join('')}<td>${r.trab ? hmin(r.trab) : ''}</td><td>${r.atraso ? hmin(r.atraso) : ''}</td><td>${r.saiuAntes ? hmin(r.saiuAntes) : ''}</td><td>${r.extra ? hmin(r.extra) : ''}</td><td>${r.extra100 ? hmin(r.extra100) : ''}</td><td class="s">${r.futuro ? '' : sit(r)}${r.ajuste ? ' *' : ''}</td></tr>`).join('');
+  const temAjuste = dias.some(r => r.ajuste);
+  return `<section class="esp">
+  <header><img src="${new URL('logo.webp', import.meta.url).href}" alt=""><div><h1>Espelho de Ponto</h1><p>Espetaria do Chef · ${esc(ENDERECO)}</p></div><div class="per">${esc(nomeMes(mesR).replace(/^./, c => c.toUpperCase()))}</div></header>
+  <table class="id"><tr><td><b>Funcionário:</b> ${esc(u.nome)}</td><td>${u.funcao ? '<b>Função:</b> ' + esc(u.funcao) : ''}</td></tr>
+  <tr><td><b>Horário:</b> ${esc(u.entrada)} às ${esc(u.saida)} · janta ${esc(u.intervalo)} min</td><td><b>Folga:</b> ${esc(fol)}</td></tr></table>
+  <table class="tesp"><thead><tr><th>Dia</th><th>Entrada</th><th>Saída janta</th><th>Volta janta</th><th>Saída</th><th>Trabalhado</th><th>Atraso</th><th>Saiu antes</th><th>Extra 50%</th><th>Extra 100%</th><th>Situação</th></tr></thead>
+  <tbody>${linhas}</tbody>
+  <tfoot><tr><td colspan="5">Totais do mês</td><td>${hmin(t.trab)}</td><td>${hmin(t.atraso)}</td><td>${hmin(t.saiuAntes)}</td><td>${hmin(t.extra)}</td><td>${hmin(t.extra100)}</td><td>${t.faltas} falta${t.faltas === 1 ? '' : 's'} · ${t.trabalhados} dias trab.</td></tr></tfoot></table>
+  ${temAjuste ? '<p class="obs">* Horário lançado ou corrigido pelo RH.</p>' : ''}
+  <p class="decl">Declaro que os horários registrados acima conferem com a minha jornada de trabalho no período de ${esc(nomeMes(mesR))}.</p>
+  <div class="ass"><div><span></span>${esc(u.nome)}<br><small>Funcionário</small></div><div><span></span>${esc(perfil.nome)}<br><small>RH / Empregador</small></div></div>
+  <p class="data">Ribeirão Preto, ______ de ____________________ de ________</p>
+  </section>`;
+}
+function imprimeEspelho(lista) {
+  if (!lista.length) { aviso('Nenhum funcionário para imprimir neste mês.'); return; }
+  let box = $('#print'); if (!box) { box = document.createElement('div'); box.id = 'print'; document.body.appendChild(box); }
+  box.innerHTML = lista.map(espelhoHTML).join('');
+  document.body.classList.add('imp');
+  const fim = () => { document.body.classList.remove('imp'); removeEventListener('afterprint', fim); };
+  addEventListener('afterprint', fim);
+  setTimeout(() => { window.print(); setTimeout(fim, 1500); }, 300);
 }
 function calcTodos() { return funcs().map(u => ({ u, ...calcMes(u, mesR, regsMes[u.id] || {}, geral) })).filter(x => x.u.ativo !== false || x.t.trabalhados > 0); }
 function desenhaMes() {

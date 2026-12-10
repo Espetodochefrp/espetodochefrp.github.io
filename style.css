@@ -97,3 +97,32 @@ table.plan td,table.plan th{white-space:nowrap}
 .ferbox{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px;padding:14px 16px}
 .ferbox b{display:block}.ferbox span{color:var(--mut);font-size:14px}.ferbox.on{border-color:var(--gold);background:#2a2a3d}
 .pedlist{margin-top:8px;font-size:15px}.pedlist .mk{padding:8px 0}
+
+/* espelho de ponto (impressão) */
+#print{display:none}
+@media print{
+  @page{size:A4 portrait;margin:10mm}
+  body.imp>*:not(#print){display:none!important}
+  body.imp{background:#fff!important;color:#000!important;padding:0}
+  body.imp #print{display:block}
+  .esp{page-break-after:always;break-after:page;font:9pt/1.3 Archivo,Arial,sans-serif;color:#000}
+  .esp:last-child{page-break-after:auto;break-after:auto}
+  .esp header{display:flex;align-items:center;gap:10px;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:6px}
+  .esp header img{width:46px;height:46px;border-radius:50%}
+  .esp h1{font:bold 15pt Archivo,Arial,sans-serif;margin:0}.esp header p{margin:0;font-size:8pt}
+  .esp .per{margin-left:auto;font-weight:700;font-size:11pt}
+  .esp table{width:100%;border-collapse:collapse}
+  .esp table.id td{padding:2px 0;font-size:9pt;border:0;color:#000;background:none}
+  .esp table.tesp{margin-top:6px}
+  .esp table.tesp th,.esp table.tesp td{border:1px solid #777;padding:1.5px 3px;text-align:center;font-size:8pt;color:#000;background:#fff;white-space:nowrap}
+  .esp table.tesp th{background:#e6e6e6;font-weight:700;white-space:normal;line-height:1.1}
+  .esp table.tesp td:first-child{text-align:left}.esp table.tesp td.s{text-align:left;white-space:normal;font-size:7.5pt}
+  .esp table.tesp{table-layout:fixed}.esp table.tesp th:first-child{width:13%}.esp table.tesp th:last-child{width:19%}
+  .esp tr.fo td{background:#f2f2f2}.esp tr.f td{background:#e0e0e0;font-weight:700}
+  .esp tfoot td{font-weight:700;background:#e6e6e6}
+  .esp .obs{font-size:7.5pt;margin:3px 0 0}
+  .esp .decl{margin:10px 0 0;font-size:9pt}
+  .esp .ass{display:flex;gap:30px;margin-top:34px}.esp .ass div{flex:1;text-align:center;font-size:9pt}
+  .esp .ass span{display:block;border-top:1px solid #000;margin-bottom:3px}
+  .esp .data{margin-top:14px;font-size:9pt}
+}
