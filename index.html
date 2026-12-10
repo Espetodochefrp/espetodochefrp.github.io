@@ -30,8 +30,8 @@
 <main id="vLogin" class="view hide">
   <div class="card narrow login">
     <img class="loginlogo" src="logo.webp" alt="">
-    <h2>Bem-vindo!</h2>
-    <p class="mut">Digite seu usuário e senha. Vale para todos: funcionário e RH.</p>
+    <h2 id="lTit">Bem-vindo!</h2>
+    <p class="mut" id="lTxt">Digite o usuário e a senha que o RH te passou.</p>
     <form id="fLogin">
       <label for="lUser">Usuário</label>
       <input id="lUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ex.: joao.silva" required>
@@ -41,7 +41,7 @@
       <div class="msg err" id="lMsg"></div>
       <button class="btn full big">Entrar</button>
     </form>
-    <p class="mut esq">Esqueceu a senha? Fale com o RH. <button class="link inl" id="bEsqueci">Tenho e-mail cadastrado</button></p>
+    <p class="mut esq">Esqueceu a senha? Fale com o RH.<button class="link inl hide" id="bEsqueci">Tenho e-mail cadastrado</button></p>
     <p class="mut esq">Você só precisa entrar uma vez: o app lembra de você.</p>
     <button class="link hide" id="bSetup">Primeiro acesso do RH (configurar o app)</button>
   </div>

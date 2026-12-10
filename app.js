@@ -33,8 +33,19 @@ function deviceId() {
 }
 const DEVICE = deviceId();
 
+// ---------- qual link: funcionário (/) ou RH (/rh) ----------
+const MODO_RH = /\/rh\/?/.test(location.pathname);
+if (MODO_RH) {
+  $('#lTit').textContent = 'Painel do RH';
+  $('#lTxt').textContent = 'Acesso restrito ao RH da Espetaria.';
+  $('#lUser').placeholder = 'usuário do RH';
+  $('.login .esq:last-of-type').textContent = 'Funcionário? Use o link espetodochefrp.github.io';
+  $('.login .esq').firstChild.textContent = 'Esqueceu a senha? ';
+  $('#bEsqueci').textContent = 'Recuperar pelo e-mail'; $('#bEsqueci').classList.remove('hide');
+}
+
 // ---------- instalar no celular ----------
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { });
 const instalado = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const ua = navigator.userAgent;
 const ehIphone = /iPhone|iPad|iPod/.test(ua);
@@ -49,7 +60,7 @@ function mostraInstalar(html, botao) {
 }
 addEventListener('beforeinstallprompt', e => {
   e.preventDefault(); pedidoInstalar = e;
-  mostraInstalar('<b>Instale o app no celular</b>Fica com o ícone da Espetaria na tela inicial.', true);
+  mostraInstalar(MODO_RH ? '<b>Instale o painel do RH</b>Fica com um ícone próprio na tela inicial.' : '<b>Instale o app no celular</b>Fica com o ícone da Espetaria na tela inicial.', true);
 });
 $('#instBtn').addEventListener('click', async () => {
   if (!pedidoInstalar) return;
@@ -103,7 +114,8 @@ function tabs(nav, map, cb) {
 
 // ---------- login ----------
 async function telaLogin() {
-  mostra('vLogin'); $('#bSair').classList.add('hide'); $('#quem').textContent = 'Espetaria do Chef';
+  mostra('vLogin'); $('#bSair').classList.add('hide'); $('#quem').textContent = MODO_RH ? 'Painel do RH' : 'Espetaria do Chef';
+  if (!MODO_RH) return;
   try { const s = await getDoc(doc(db, 'config', 'setup')); $('#bSetup').classList.toggle('hide', s.exists()); } catch (e) { }
 }
 $('#fLogin').addEventListener('submit', async e => {
@@ -151,6 +163,8 @@ onAuthStateChanged(auth, async user => {
     $('#quem').textContent = perfil.nome + (perfil.papel === 'rh' ? ' · RH' : '');
     $('#bSair').classList.remove('hide');
     if (perfil.ativo === false) { aviso('Seu acesso está desativado. Fale com o RH.'); mostra(null); return; }
+    if (perfil.papel === 'rh' && !MODO_RH) { location.replace('/rh/'); return; }
+    if (perfil.papel !== 'rh' && MODO_RH) { await signOut(auth); aviso('Este link é só do RH. Para bater o ponto use: espetodochefrp.github.io'); return; }
     if (perfil.papel === 'rh') iniciaRH(); else iniciaFunc();
   } catch (err) { aviso(erroFb(err)); }
 });

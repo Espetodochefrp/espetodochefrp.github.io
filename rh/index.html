@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1b2d">
+<title>RH – Ponto Espetaria do Chef</title>
+<link rel="manifest" href="../manifest-rh.webmanifest">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="RH Espetaria">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" sizes="512x512" href="../icon-512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <img src="../logo.webp" alt="Espetaria do Chef">
+  <div class="tt"><b>RH · Cartão de Ponto</b><span id="quem">Espetaria do Chef</span></div>
+  <button id="bSair" class="btn g sm hide">Sair</button>
+</header>
+<div id="inst" class="inst hide"><img src="../icon-192.png" alt=""><div class="tx" id="instTx"></div><button class="btn sm" id="instBtn">Instalar</button><button class="x" id="instX">Agora não</button></div>
+<div id="aviso" class="aviso hide"></div>
+
+<!-- LOGIN -->
+<main id="vLogin" class="view hide">
+  <div class="card narrow login">
+    <img class="loginlogo" src="../logo.webp" alt="">
+    <h2 id="lTit">Bem-vindo!</h2>
+    <p class="mut" id="lTxt">Digite o usuário e a senha que o RH te passou.</p>
+    <form id="fLogin">
+      <label for="lUser">Usuário</label>
+      <input id="lUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ex.: joao.silva" required>
+      <label for="lSenha">Senha</label>
+      <input id="lSenha" type="password" autocomplete="current-password" required>
+      <label class="ver"><input type="checkbox" id="lVer"> Mostrar senha</label>
+      <div class="msg err" id="lMsg"></div>
+      <button class="btn full big">Entrar</button>
+    </form>
+    <p class="mut esq">Esqueceu a senha? Fale com o RH.<button class="link inl hide" id="bEsqueci">Tenho e-mail cadastrado</button></p>
+    <p class="mut esq">Você só precisa entrar uma vez: o app lembra de você.</p>
+    <button class="link hide" id="bSetup">Primeiro acesso do RH (configurar o app)</button>
+  </div>
+</main>
+
+<!-- PRIMEIRO ACESSO DO RH -->
+<main id="vSetup" class="view hide">
+  <div class="card narrow">
+    <h2>Configurar o app</h2>
+    <p class="mut">Esta conta será a do RH, com acesso a todos os cartões. Só pode ser feito uma vez.</p>
+    <form id="fSetup">
+      <label for="sNome">Seu nome</label><input id="sNome" required>
+      <label for="sUser">Usuário ou e-mail</label><input id="sUser" autocapitalize="none" required>
+      <label for="sSenha">Senha (mínimo 6 caracteres)</label><input id="sSenha" type="password" minlength="6" required>
+      <div class="msg err" id="sMsg"></div>
+      <button class="btn full">Criar conta do RH</button>
+    </form>
+    <button class="link" id="bVoltar">Voltar</button>
+  </div>
+</main>
+
+<!-- PRIMEIRO ACESSO DO FUNCIONÁRIO -->
+<main id="vNova" class="view hide">
+  <div class="card narrow login">
+    <img class="loginlogo" src="../logo.webp" alt="">
+    <h2>Olá, <span id="nNome"></span>!</h2>
+    <p class="mut">Este é seu primeiro acesso. Crie agora a <b>sua senha</b>, que só você vai saber. A senha provisória deixa de valer.</p>
+    <form id="fNova">
+      <label for="nS1">Sua nova senha (mínimo 6)</label><input id="nS1" type="password" autocomplete="new-password" required>
+      <label for="nS2">Repita a nova senha</label><input id="nS2" type="password" autocomplete="new-password" required>
+      <label class="ver"><input type="checkbox" id="lVer2"> Mostrar senha</label>
+      <div class="msg err" id="nMsg"></div>
+      <button class="btn full big">Salvar minha senha</button>
+    </form>
+    <p class="mut esq">Este celular vai ficar cadastrado como o seu para bater o ponto.</p>
+  </div>
+</main>
+
+<!-- FUNCIONÁRIO -->
+<main id="vFunc" class="view hide">
+  <nav class="tabs" id="tabsF"><button data-t="bater" class="on">Bater ponto</button><button data-t="meu">Meu mês</button><button data-t="conta">Senha</button></nav>
+  <section id="fBater" class="kiosk">
+    <div class="clock"><div class="big" id="hora">--:--</div><p id="data"></p></div>
+    <div class="card" id="punch"><p class="mut">Carregando…</p></div>
+  </section>
+  <section id="fMeu" class="hide"></section>
+  <section id="fConta" class="hide"></section>
+</main>
+
+<!-- RH -->
+<main id="vRH" class="view hide">
+  <nav class="tabs" id="tabsR"><button data-t="hoje" class="on">Hoje</button><button data-t="mes">Mês</button><button data-t="equipe">Equipe</button><button data-t="config">Ajustes</button></nav>
+  <section id="rHoje"></section>
+  <section id="rMes" class="hide"></section>
+  <section id="rEquipe" class="hide"></section>
+  <section id="rConfig" class="hide"></section>
+</main>
+
+<div id="modal" class="modal hide"><div class="sheet" id="sheet"></div></div>
+<script type="module" src="../app.js"></script>
+</body>
+</html>
