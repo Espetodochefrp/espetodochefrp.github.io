@@ -1,4 +1,4 @@
-# Cartão de Ponto – Espeto do Chef
+# Cartão de Ponto – Espetaria do Chef
 
 App de ponto pelo celular: cada colaborador tem seu login e só consegue bater o ponto **no celular dele** e **dentro da espetaria** (Av. Luiz Galvão César, 549 – Planalto Verde – Ribeirão Preto). O RH vê todos os cartões e tira o fechamento do mês com horas extras, atrasos e faltas já calculados.
 

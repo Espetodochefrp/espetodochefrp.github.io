@@ -33,6 +33,39 @@ function deviceId() {
 }
 const DEVICE = deviceId();
 
+// ---------- instalar no celular ----------
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+const instalado = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const ua = navigator.userAgent;
+const ehIphone = /iPhone|iPad|iPod/.test(ua);
+const ehAppInterno = /FBAN|FBAV|Instagram|WhatsApp|; wv\)/.test(ua);
+let pedidoInstalar = null;
+function mostraInstalar(html, botao) {
+  try { if (sessionStorage.getItem('instX')) return; } catch (e) { }
+  if (instalado()) return;
+  $('#instTx').innerHTML = html;
+  $('#instBtn').classList.toggle('hide', !botao);
+  $('#inst').classList.remove('hide');
+}
+addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); pedidoInstalar = e;
+  mostraInstalar('<b>Instale o app no celular</b>Fica com o ícone da Espetaria na tela inicial.', true);
+});
+$('#instBtn').addEventListener('click', async () => {
+  if (!pedidoInstalar) return;
+  pedidoInstalar.prompt();
+  try { await pedidoInstalar.userChoice; } catch (e) { }
+  pedidoInstalar = null; $('#inst').classList.add('hide');
+});
+$('#instX').addEventListener('click', () => { $('#inst').classList.add('hide'); try { sessionStorage.setItem('instX', '1'); } catch (e) { } });
+addEventListener('appinstalled', () => $('#inst').classList.add('hide'));
+setTimeout(() => {
+  if (instalado() || pedidoInstalar) return;
+  if (ehIphone) mostraInstalar('<b>Instale o app no iPhone</b>Toque em <span class="passo">⬆</span> Compartilhar e depois em <b style="display:inline">Adicionar à Tela de Início</b>.', false);
+  else if (ehAppInterno) mostraInstalar('<b>Abra no Chrome para instalar</b>Toque nos <span class="passo">⋮</span> e escolha <b style="display:inline">Abrir no Chrome</b>.', false);
+  else mostraInstalar('<b>Instale o app no celular</b>Toque nos <span class="passo">⋮</span> do navegador e depois em <b style="display:inline">Instalar app</b> ou <b style="display:inline">Adicionar à tela inicial</b>.', false);
+}, 2500);
+
 if (firebaseConfig.apiKey === 'COLE_AQUI') {
   document.body.insertAdjacentHTML('beforeend', '<div class="view"><div class="card narrow"><h2>Falta configurar</h2><p class="mut">Abra o arquivo <b>config.js</b> e cole os dados do seu projeto Firebase (veja o LEIA-ME).</p></div></div>');
   throw new Error('config.js não preenchido');
@@ -70,23 +103,25 @@ function tabs(nav, map, cb) {
 
 // ---------- login ----------
 async function telaLogin() {
-  mostra('vLogin'); $('#bSair').classList.add('hide'); $('#quem').textContent = 'Espeto do Chef';
+  mostra('vLogin'); $('#bSair').classList.add('hide'); $('#quem').textContent = 'Espetaria do Chef';
   try { const s = await getDoc(doc(db, 'config', 'setup')); $('#bSetup').classList.toggle('hide', s.exists()); } catch (e) { }
 }
 $('#fLogin').addEventListener('submit', async e => {
   e.preventDefault(); const m = $('#lMsg'); m.textContent = '';
   const b = e.target.querySelector('button'); b.disabled = true;
-  try { await signInWithEmailAndPassword(auth, emailDe($('#lUser').value), $('#lSenha').value); }
+  try { await signInWithEmailAndPassword(auth, emailDe($('#lUser').value), $('#lSenha').value); try { localStorage.setItem('pontoUser', $('#lUser').value.trim()); } catch (e) { } }
   catch (err) { m.textContent = erroFb(err); }
   b.disabled = false;
 });
 $('#bEsqueci').addEventListener('click', async () => {
   const u = $('#lUser').value.trim(); const m = $('#lMsg');
-  if (!u.includes('@')) { m.textContent = 'Quem entra com usuário (sem e-mail) deve pedir ao RH uma senha nova. Quem tem e-mail: digite o e-mail acima e toque aqui de novo.'; return; }
+  if (!u.includes('@')) { m.textContent = 'Digite seu e-mail no campo Usuário e toque aqui de novo. Sem e-mail? Peça ao RH uma senha nova.'; return; }
   try { await sendPasswordResetEmail(auth, u); m.className = 'msg okt'; m.textContent = 'Enviamos um e-mail para trocar a senha.'; }
   catch (err) { m.className = 'msg err'; m.textContent = erroFb(err); }
 });
 $('#bSetup').addEventListener('click', () => mostra('vSetup'));
+$('#lVer').addEventListener('change', e => { $('#lSenha').type = e.target.checked ? 'text' : 'password'; });
+try { const u = localStorage.getItem('pontoUser'); if (u) $('#lUser').value = u; } catch (e) { }
 $('#bVoltar').addEventListener('click', telaLogin);
 $('#fSetup').addEventListener('submit', async e => {
   e.preventDefault(); const m = $('#sMsg'); m.textContent = '';
@@ -102,7 +137,7 @@ $('#fSetup').addEventListener('submit', async e => {
     location.reload();
   } catch (err) { m.textContent = err.code === 'permission-denied' ? 'O app já foi configurado. Entre com a conta do RH.' : erroFb(err); b.disabled = false; criando = false; }
 });
-$('#bSair').addEventListener('click', () => signOut(auth));
+$('#bSair').addEventListener('click', () => { if (confirm('Sair do app? Para entrar de novo vai precisar da senha.')) signOut(auth); });
 
 onAuthStateChanged(auth, async user => {
   if (criando) return;
@@ -338,7 +373,7 @@ async function renderMes() {
 }
 function calcTodos() { return funcs().map(u => ({ u, ...calcMes(u, mesR, regsMes[u.id] || {}, geral) })).filter(x => x.u.ativo !== false || x.t.trabalhados > 0); }
 function desenhaMes() {
-  const head = `<div class="printhead"><h2>Espeto do Chef – Cartão de ponto</h2><p>${esc(nomeMes(mesR))}</p></div>`;
+  const head = `<div class="printhead"><h2>Espetaria do Chef – Cartão de ponto</h2><p>${esc(nomeMes(mesR))}</p></div>`;
   if (!selU) {
     const all = calcTodos();
     const tot = all.reduce((a, x) => (a.e += x.t.vExtra, a.d += x.t.vDesc + x.t.vFaltas, a), { e: 0, d: 0 });
