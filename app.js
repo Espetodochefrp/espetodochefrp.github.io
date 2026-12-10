@@ -143,9 +143,14 @@ $('#fPedido').addEventListener('submit', async e => {
   try {
     const usuario = $('#pUser').value.trim();
     const cred = await createUserWithEmailAndPassword(auth, emailDe(usuario), $('#pS1').value);
-    await setDoc(doc(db, 'users', cred.user.uid), { nome: $('#pNome').value.trim(), usuario, papel: 'pendente', ativo: false, device: null, pedidoEm: serverTimestamp() });
-    criando = false; mostra('vAguarda'); $('#bSair').classList.remove('hide');
-  } catch (err) { criando = false; b.disabled = false; m.textContent = err.code === 'permission-denied' ? 'O app ainda não está pronto para pedidos. Avise o RH principal.' : erroFb(err); }
+    try {
+      await setDoc(doc(db, 'users', cred.user.uid), { nome: $('#pNome').value.trim(), usuario, papel: 'rh', ativo: true, device: null, codigo: $('#pCod').value.trim(), criadoEm: serverTimestamp() });
+    } catch (err) {
+      try { await cred.user.delete(); } catch (e) { await signOut(auth).catch(() => { }); }
+      throw err;
+    }
+    location.reload();
+  } catch (err) { criando = false; b.disabled = false; m.textContent = err.code === 'permission-denied' ? 'Código do RH incorreto. Confira com o responsável pelo RH.' : erroFb(err); }
 });
 $('#lVer').addEventListener('change', e => { $('#lSenha').type = e.target.checked ? 'text' : 'password'; });
 try { const u = localStorage.getItem('pontoUser'); if (u) $('#lUser').value = u; } catch (e) { }
@@ -344,6 +349,8 @@ tabs($('#tabsR'), { hoje: '#rHoje', mes: '#rMes', equipe: '#rEquipe', config: '#
 
 function iniciaRH() {
   mostra('vRH');
+  // código inicial do RH, criado na primeira vez que o painel abre
+  getDoc(doc(db, 'config', 'codigoRH')).then(s => { if (!s.exists() && !s.metadata.fromCache) setDoc(doc(db, 'config', 'codigoRH'), { codigo: '8124' }); }).catch(() => { });
   subs.push(onSnapshot(collection(db, 'users'), s => { equipe = s.docs.map(d => ({ id: d.id, ...d.data() })); if (tabR !== 'config' && !editando()) renderRH(); }, e => aviso(erroFb(e))));
   subs.push(onSnapshot(doc(db, 'config', 'geral'), s => { if (s.exists()) { geral = { ...GERAL_PADRAO, ...s.data() }; temGeral = true; } }));
   const hoje = dstr(new Date()), ontem = dstr(addD(new Date(), -1));
@@ -510,7 +517,7 @@ function renderEquipe() {
   const u = editId ? equipe.find(x => x.id === editId) : null;
   const v = (k, d = '') => esc(u ? (u[k] ?? d) : d);
   const folgas = u ? (u.folgas || []) : [1];
-  $('#rEquipe').innerHTML = cardPedidos() + cardLink() + `<form class="card" id="fEq" style="margin-bottom:18px"><h3>${u ? 'Editar ' + esc(u.nome) : 'Cadastrar funcionário ou RH'}</h3>
+  $('#rEquipe').innerHTML = cardLink() + `<form class="card" id="fEq" style="margin-bottom:18px"><h3>${u ? 'Editar ' + esc(u.nome) : 'Cadastrar funcionário ou RH'}</h3>
   <div class="grid2">
     <div><label for="qNome">Nome completo</label><input id="qNome" required value="${v('nome')}"></div>
     ${u ? `<div><label>Usuário de acesso</label><input value="${v('usuario')}" disabled></div>` : `<div><label for="qUser">Usuário ou e-mail (para entrar)</label><input id="qUser" autocapitalize="none" required placeholder="joao.silva"></div>
@@ -591,7 +598,13 @@ function renderConfig() {
   <div><label for="gDiv">Divisor do valor da hora</label><input id="gDiv" type="number" min="100" max="300" value="${g.divisor}"></div>
   <div><label for="gPct">Acréscimo da hora extra (%)</label><input id="gPct" type="number" min="0" max="200" value="${g.pct}"></div></div>
   <p class="note">Raio de 50 m: dentro do salão o GPS às vezes erra 20 a 40 m; se alguém não conseguir bater, peça para ir perto da porta. Divisor 220 = jornada de 44 h semanais. Tolerância da CLT: até 10 min por dia.</p>
-  <div class="msg" id="gMsg"></div><button class="btn full">Salvar configurações</button></form>`;
+  <div class="msg" id="gMsg"></div><button class="btn full">Salvar configurações</button></form>
+  <form class="card" id="fCod" style="max-width:640px;margin-top:16px"><h3>Código do RH</h3>
+  <p class="mut">Quem abrir o link do RH sem cadastro precisa deste código para se cadastrar. Passe só para quem cuida do RH.</p>
+  <label for="cCod">Código</label><input id="cCod" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" minlength="4" required placeholder="mínimo 4 letras ou números">
+  <p class="note">Para cortar o acesso de quem sabe o código antigo, é só trocar.</p>
+  <div class="msg" id="cMsg2"></div><button class="btn full">Salvar código</button></form>`;
+  getDoc(doc(db, 'config', 'codigoRH')).then(s => { if (s.exists() && $('#cCod') && !$('#cCod').value) $('#cCod').value = s.data().codigo || ''; }).catch(() => { });
 }
 $('#rConfig').addEventListener('click', e => {
   if (e.target.id !== 'gAqui') return;
@@ -602,7 +615,15 @@ $('#rConfig').addEventListener('click', e => {
   }, err => { m.className = 'msg err'; m.textContent = 'Não foi possível pegar a localização. Permita o acesso e ligue o GPS.'; }, { enableHighAccuracy: true, timeout: 20000 });
 });
 $('#rConfig').addEventListener('submit', async e => {
-  e.preventDefault(); const m = $('#gMsg');
+  e.preventDefault();
+  if (e.target.id === 'fCod') {
+    const m2 = $('#cMsg2'), c = $('#cCod').value.trim();
+    if (c.length < 4) { m2.className = 'msg err'; m2.textContent = 'Use pelo menos 4 letras ou números.'; return; }
+    try { await setDoc(doc(db, 'config', 'codigoRH'), { codigo: c }); m2.className = 'msg okt'; m2.textContent = 'Código salvo.'; }
+    catch (err) { m2.className = 'msg err'; m2.textContent = erroFb(err); }
+    return;
+  }
+  const m = $('#gMsg');
   const lat = parseFloat($('#gLat').value.replace(',', '.')), lng = parseFloat($('#gLng').value.replace(',', '.'));
   if (!isFinite(lat) || !isFinite(lng)) { m.className = 'msg err'; m.textContent = 'Latitude e longitude inválidas.'; return; }
   const g = { lat, lng, cosLat: Math.cos(lat * Math.PI / 180), raio: +$("#gRaio").value || 50, tol: +$('#gTol').value || 0, divisor: +$('#gDiv').value || 220, pct: +$('#gPct').value || 0 };

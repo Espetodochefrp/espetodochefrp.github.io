@@ -69,14 +69,15 @@
   <div class="card narrow login">
     <img class="loginlogo" src="../logo.webp" alt="">
     <h2>Cadastro do RH</h2>
-    <p class="mut">Preencha seus dados. Quem já é RH vai receber o pedido e liberar seu acesso.</p>
+    <p class="mut">Preencha seus dados e o <b>código do RH</b>. Sem o código não é possível se cadastrar.</p>
     <form id="fPedido">
       <label for="pNome">Seu nome completo</label><input id="pNome" required>
       <label for="pUser">Crie um usuário</label><input id="pUser" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ex.: carla.rh" required>
       <label for="pS1">Crie uma senha (mínimo 6)</label><input id="pS1" type="password" autocomplete="new-password" required>
       <label for="pS2">Repita a senha</label><input id="pS2" type="password" autocomplete="new-password" required>
+      <label for="pCod">Código do RH</label><input id="pCod" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" required placeholder="peça ao responsável pelo RH">
       <div class="msg err" id="pMsg"></div>
-      <button class="btn full big">Enviar pedido</button>
+      <button class="btn full big">Cadastrar</button>
     </form>
     <button class="link" id="bPedVoltar">Voltar</button>
   </div>

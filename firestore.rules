@@ -41,6 +41,10 @@ service cloud.firestore {
       allow write: if isRH();
     }
 
+    match /config/codigoRH {
+      allow read, write: if isRH();
+    }
+
     match /users/{uid} {
       allow get: if signed() && (request.auth.uid == uid || isRH());
       allow list: if isRH();
@@ -48,12 +52,14 @@ service cloud.firestore {
         || (request.auth.uid == uid
             && request.resource.data.papel == 'rh'
             && getAfter(/databases/$(db)/documents/config/setup).data.rh == uid)
-        // pedido de acesso ao RH: entra como pendente, sem poder nenhum, até um RH aprovar
+        // cadastro do RH pelo próprio link, só com o código do RH certo
         || (request.auth.uid == uid
-            && request.resource.data.papel == 'pendente'
-            && request.resource.data.ativo == false
+            && request.resource.data.papel == 'rh'
+            && request.resource.data.ativo == true
             && request.resource.data.device == null
-            && request.resource.data.keys().hasOnly(['nome', 'usuario', 'papel', 'ativo', 'device', 'pedidoEm']));
+            && request.resource.data.keys().hasOnly(['nome', 'usuario', 'papel', 'ativo', 'device', 'codigo', 'criadoEm'])
+            && exists(/databases/$(db)/documents/config/codigoRH)
+            && request.resource.data.codigo == get(/databases/$(db)/documents/config/codigoRH).data.codigo);
       // O funcionário só pode vincular o celular dele quando o RH liberou (device vazio)
       allow update: if isRH()
         || (request.auth.uid == uid
