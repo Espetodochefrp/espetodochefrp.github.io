@@ -165,6 +165,7 @@ onAuthStateChanged(auth, async user => {
     if (perfil.ativo === false) { aviso('Seu acesso está desativado. Fale com o RH.'); mostra(null); return; }
     if (perfil.papel === 'rh' && !MODO_RH) { location.replace('/rh/'); return; }
     if (perfil.papel !== 'rh' && MODO_RH) { await signOut(auth); aviso('Este link é só do RH. Para bater o ponto use: espetodochefrp.github.io'); return; }
+    if (perfil.papel === 'rh' && perfil.trocarSenha) { $('#vNova .esq').classList.add('hide'); mostra('vNova'); $('#nNome').textContent = perfil.nome.split(' ')[0]; return; }
     if (perfil.papel === 'rh') iniciaRH(); else iniciaFunc();
   } catch (err) { aviso(erroFb(err)); }
 });
@@ -469,7 +470,7 @@ $('#sheet').addEventListener('submit', async e => {
 // ----- equipe -----
 let editId = null, ultimoCad = null;
 const LINK_FUNC = 'https://espetodochefrp.github.io';
-const msgAcesso = c => `Olá, ${c.nome.split(' ')[0]}! Este é o app de ponto da Espetaria do Chef.\n\n1️⃣ Abra no seu celular: ${LINK_FUNC}\n2️⃣ Usuário: ${c.usuario}\n3️⃣ Senha provisória: ${c.senha}\n\nNo primeiro acesso você cria a sua senha. Depois instale o app: no Android toque em "Instalar"; no iPhone toque em Compartilhar ⬆ e "Adicionar à Tela de Início".\n\nO ponto só funciona dentro da espetaria, no seu celular.`;
+const msgAcesso = c => c.papel === 'rh' ? `Olá, ${c.nome.split(' ')[0]}! Você agora tem acesso ao painel do RH do ponto da Espetaria do Chef.\n\n1️⃣ Abra: ${LINK_FUNC}/rh\n2️⃣ Usuário: ${c.usuario}\n3️⃣ Senha provisória: ${c.senha}\n\nNo primeiro acesso você cria a sua senha. Depois instale o painel na tela inicial do celular.` : `Olá, ${c.nome.split(' ')[0]}! Este é o app de ponto da Espetaria do Chef.\n\n1️⃣ Abra no seu celular: ${LINK_FUNC}\n2️⃣ Usuário: ${c.usuario}\n3️⃣ Senha provisória: ${c.senha}\n\nNo primeiro acesso você cria a sua senha. Depois instale o app: no Android toque em "Instalar"; no iPhone toque em Compartilhar ⬆ e "Adicionar à Tela de Início".\n\nO ponto só funciona dentro da espetaria, no seu celular.`;
 const msgLink = `App de ponto da Espetaria do Chef: ${LINK_FUNC}\nEntre com o usuário e a senha que o RH te passou e instale na tela inicial do celular.`;
 const wa = t => 'https://wa.me/?text=' + encodeURIComponent(t);
 function cardLink() {
@@ -484,7 +485,7 @@ function renderEquipe() {
   const u = editId ? equipe.find(x => x.id === editId) : null;
   const v = (k, d = '') => esc(u ? (u[k] ?? d) : d);
   const folgas = u ? (u.folgas || []) : [1];
-  $('#rEquipe').innerHTML = cardLink() + `<form class="card" id="fEq" style="margin-bottom:18px"><h3>${u ? 'Editar ' + esc(u.nome) : 'Cadastrar funcionário'}</h3>
+  $('#rEquipe').innerHTML = cardLink() + `<form class="card" id="fEq" style="margin-bottom:18px"><h3>${u ? 'Editar ' + esc(u.nome) : 'Cadastrar funcionário ou RH'}</h3>
   <div class="grid2">
     <div><label for="qNome">Nome completo</label><input id="qNome" required value="${v('nome')}"></div>
     ${u ? `<div><label>Usuário de acesso</label><input value="${v('usuario')}" disabled></div>` : `<div><label for="qUser">Usuário ou e-mail (para entrar)</label><input id="qUser" autocapitalize="none" required placeholder="joao.silva"></div>
@@ -494,7 +495,7 @@ function renderEquipe() {
     <div><label for="qS">Horário de saída</label><input id="qS" type="time" required value="${v('saida', '23:30')}"></div>
     <div><label for="qI">Intervalo da janta (minutos)</label><input id="qI" type="number" min="0" max="180" value="${v('intervalo', 60)}"></div>
     <div><label for="qIni">Início no app (não conta falta antes)</label><input id="qIni" type="date" value="${v('inicio', dstr(new Date()))}"></div>
-    <div><label for="qPap">Tipo de acesso</label><select id="qPap"><option value="func">Colaborador (só o próprio cartão)</option><option value="rh" ${u?.papel === 'rh' ? 'selected' : ''}>RH (vê todos)</option></select></div>
+    <div><label for="qPap">Tipo de acesso</label><select id="qPap"><option value="func">Funcionário (bate o ponto)</option><option value="rh" ${u?.papel === 'rh' ? 'selected' : ''}>RH (administra o app e vê todos)</option></select></div>
   </div>
   <label>Dias de folga</label><div class="dias">${DSEM.map((d, i) => `<label><input type="checkbox" name="fg" value="${i}" ${folgas.includes(i) ? 'checked' : ''}>${d}</label>`).join('')}</div>
   <div class="msg err" id="qMsg"></div>
@@ -538,7 +539,7 @@ $('#rEquipe').addEventListener('submit', async e => {
       const usuario = $('#qUser').value.trim();
       const senhaProv = $('#qSenha').value;
       const uid = await criaConta(emailDe(usuario), senhaProv);
-      ultimoCad = { nome: dados.nome, usuario, senha: senhaProv };
+      ultimoCad = { nome: dados.nome, usuario, senha: senhaProv, papel: dados.papel };
       await setDoc(doc(db, 'users', uid), { ...dados, usuario, ativo: true, device: null, trocarSenha: true });
       aviso(`${dados.nome.split(' ')[0]} cadastrado! Use o botão "Enviar pelo WhatsApp" para mandar o acesso.`); scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -588,9 +589,10 @@ $('#fNova').addEventListener('submit', async e => {
   const b = e.target.querySelector('button.btn'); b.disabled = true;
   try {
     await updatePassword(auth.currentUser, a);
-    if (DEVICE) { await updateDoc(doc(db, 'users', perfil.id), { device: DEVICE }); perfil.device = DEVICE; }
+    if (perfil.papel === 'rh') { await updateDoc(doc(db, 'users', perfil.id), { trocarSenha: false }); perfil.trocarSenha = false; }
+    else if (DEVICE) { await updateDoc(doc(db, 'users', perfil.id), { device: DEVICE }); perfil.device = DEVICE; }
     m.className = 'msg okt'; m.textContent = 'Senha criada! Abrindo o ponto…';
-    setTimeout(() => iniciaFunc(), 800);
+    setTimeout(() => perfil.papel === 'rh' ? iniciaRH() : iniciaFunc(), 800);
   } catch (err) {
     b.disabled = false;
     if (err.code === 'auth/requires-recent-login') { m.textContent = 'Por segurança, entre de novo com a senha provisória.'; setTimeout(() => signOut(auth), 2500); } else m.textContent = erroFb(err);
