@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1796926053";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, tmin, GERAL_PADRAO, calcDia, calcMes, distancia } from "./calc.js?v=1796926053";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1796926260";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, tmin, GERAL_PADRAO, calcDia, calcMes, distancia } from "./calc.js?v=1796926260";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -186,7 +186,7 @@ onAuthStateChanged(auth, async user => {
   if (!user) return telaLogin();
   try {
     const s = await getDoc(doc(db, 'users', user.uid));
-    if (!s.exists()) { aviso('Seu cadastro não foi encontrado. Fale com o RH.'); await signOut(auth); return; }
+    if (!s.exists() || s.data().apagado) { aviso('Seu cadastro não foi encontrado. Fale com o RH.'); await signOut(auth); return; }
     perfil = { id: user.uid, ...s.data() };
     try { const g = await getDoc(doc(db, 'config', 'geral')); if (g.exists()) { geral = { ...GERAL_PADRAO, ...g.data() }; temGeral = true; } } catch (e) { }
     $('#quem').textContent = perfil.nome + (perfil.papel === 'rh' ? ' · RH' : '');
@@ -368,7 +368,7 @@ function iniciaRH() {
   renderRH();
 }
 const editando = () => { const a = document.activeElement; return a && /INPUT|SELECT/.test(a.tagName) && a.closest('#rEquipe,#rConfig,#sheet'); };
-const funcs = () => equipe.filter(u => u.papel === 'func').sort((a, b) => a.nome.localeCompare(b.nome));
+const funcs = () => equipe.filter(u => u.papel === 'func' && !u.apagado).sort((a, b) => a.nome.localeCompare(b.nome));
 
 function renderRH() {
   if (tabR === 'hoje') renderHoje(); else if (tabR === 'mes') renderMes(); else if (tabR === 'equipe') renderEquipe(); else renderConfig();
@@ -539,13 +539,21 @@ function renderEquipe() {
   <label>Dias de folga</label><div class="dias">${DSEM.map((d, i) => `<label><input type="checkbox" name="fg" value="${i}" ${folgas.includes(i) ? 'checked' : ''}>${d}</label>`).join('')}</div>
   <div class="msg err" id="qMsg"></div>
   <div class="fact"><button class="btn">${u ? 'Salvar alterações' : 'Cadastrar'}</button>${u ? '<button type="button" class="btn g" id="qCanc">Cancelar</button>' : ''}</div></form>
-  <div class="list">${[...equipe].filter(x => x.papel === 'func' || x.papel === 'rh').sort((a, b) => (a.ativo === false) - (b.ativo === false) || a.nome.localeCompare(b.nome)).map(x => `<div class="row"><div><h3>${esc(x.nome)} ${x.papel === 'rh' ? '<span class="pill p-int">RH</span>' : ''} ${x.ativo === false ? '<span class="pill p-off">desativado</span>' : ''}</h3>
+  <div class="list">${[...equipe].filter(x => (x.papel === 'func' || x.papel === 'rh') && !x.apagado).sort((a, b) => (a.ativo === false) - (b.ativo === false) || a.nome.localeCompare(b.nome)).map(x => `<div class="row"><div><h3>${esc(x.nome)} ${x.papel === 'rh' ? '<span class="pill p-int">RH</span>' : ''} ${x.ativo === false ? '<span class="pill p-off">desativado</span>' : ''}</h3>
     <div class="sub">Usuário: ${esc(x.usuario)} · ${esc(x.entrada)}–${esc(x.saida)} · folga: ${(x.folgas || []).map(i => DSEM[i]).join(', ') || 'nenhuma'} · celular: ${x.device ? 'vinculado' : 'livre (vincula no próximo login)'}</div></div>
-    <div class="fact" style="margin:0"><button class="btn g sm" data-ed="${esc(x.id)}">Editar</button>${x.papel !== 'rh' ? `<button class="btn g sm" data-dev="${esc(x.id)}">Liberar novo celular</button>` : ''}${x.id !== perfil.id ? `<button class="btn g sm" data-at="${esc(x.id)}">${x.ativo === false ? 'Reativar' : 'Desativar'}</button>` : ''}</div></div>`).join('')}</div>
-  <p class="note">Esqueceu a senha? Quem tem e-mail usa "Esqueci a senha" no login. Quem entra só com usuário: desative o cadastro e crie um novo usuário.</p>`;
+    <div class="fact" style="margin:0"><button class="btn g sm" data-ed="${esc(x.id)}">Editar</button>${x.papel !== 'rh' ? `<button class="btn g sm" data-dev="${esc(x.id)}">Liberar novo celular</button>` : ''}${x.id !== perfil.id ? `<button class="btn g sm" data-at="${esc(x.id)}">${x.ativo === false ? 'Reativar' : 'Desativar'}</button><button class="btn g sm" style="color:var(--bad)" data-del="${esc(x.id)}">Apagar</button>` : ''}</div></div>`).join('')}</div>
+  <p class="note">Esqueceu a senha? Apague o cadastro e crie de novo com outro nome de usuário (ex.: joao.silva2).</p>`;
 }
 $('#rEquipe').addEventListener('click', async e => {
   const t = e.target;
+  if (t.dataset.del) {
+    const x = equipe.find(y => y.id === t.dataset.del);
+    if (!confirm(`Apagar ${x.nome}? A pessoa perde o acesso e some da lista. Os pontos já registrados ficam guardados no histórico.`)) return;
+    t.disabled = true;
+    try { await updateDoc(doc(db, 'users', x.id), { apagado: true, ativo: false, device: null }); aviso(`${x.nome.split(' ')[0]} foi apagado.`); }
+    catch (err) { t.disabled = false; aviso(erroFb(err)); }
+    return;
+  }
   if (t.dataset.apr || t.dataset.rec) {
     t.disabled = true;
     try { await updateDoc(doc(db, 'users', t.dataset.apr || t.dataset.rec), t.dataset.apr ? { papel: 'rh', ativo: true } : { papel: 'recusado', ativo: false }); aviso(t.dataset.apr ? 'Acesso ao RH liberado.' : 'Pedido recusado.'); }
