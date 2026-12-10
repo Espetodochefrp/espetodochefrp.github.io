@@ -47,7 +47,13 @@ service cloud.firestore {
       allow create: if isRH()
         || (request.auth.uid == uid
             && request.resource.data.papel == 'rh'
-            && getAfter(/databases/$(db)/documents/config/setup).data.rh == uid);
+            && getAfter(/databases/$(db)/documents/config/setup).data.rh == uid)
+        // pedido de acesso ao RH: entra como pendente, sem poder nenhum, até um RH aprovar
+        || (request.auth.uid == uid
+            && request.resource.data.papel == 'pendente'
+            && request.resource.data.ativo == false
+            && request.resource.data.device == null
+            && request.resource.data.keys().hasOnly(['nome', 'usuario', 'papel', 'ativo', 'device', 'pedidoEm']));
       // O funcionário só pode vincular o celular dele quando o RH liberou (device vazio)
       allow update: if isRH()
         || (request.auth.uid == uid

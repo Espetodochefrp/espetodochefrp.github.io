@@ -44,6 +44,7 @@
     <p class="mut esq">Esqueceu a senha? Fale com o RH.<button class="link inl hide" id="bEsqueci">Tenho e-mail cadastrado</button></p>
     <p class="mut esq">Você só precisa entrar uma vez: o app lembra de você.</p>
     <button class="link hide" id="bSetup">Primeiro acesso do RH (configurar o app)</button>
+    <button class="btn g full hide" id="bPedido">Sou do RH e ainda não tenho cadastro</button>
   </div>
 </main>
 
@@ -60,6 +61,34 @@
       <button class="btn full">Criar conta do RH</button>
     </form>
     <button class="link" id="bVoltar">Voltar</button>
+  </div>
+</main>
+
+<!-- PEDIDO DE ACESSO AO RH -->
+<main id="vPedido" class="view hide">
+  <div class="card narrow login">
+    <img class="loginlogo" src="../logo.webp" alt="">
+    <h2>Cadastro do RH</h2>
+    <p class="mut">Preencha seus dados. Quem já é RH vai receber o pedido e liberar seu acesso.</p>
+    <form id="fPedido">
+      <label for="pNome">Seu nome completo</label><input id="pNome" required>
+      <label for="pUser">Crie um usuário</label><input id="pUser" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ex.: carla.rh" required>
+      <label for="pS1">Crie uma senha (mínimo 6)</label><input id="pS1" type="password" autocomplete="new-password" required>
+      <label for="pS2">Repita a senha</label><input id="pS2" type="password" autocomplete="new-password" required>
+      <div class="msg err" id="pMsg"></div>
+      <button class="btn full big">Enviar pedido</button>
+    </form>
+    <button class="link" id="bPedVoltar">Voltar</button>
+  </div>
+</main>
+
+<!-- AGUARDANDO APROVAÇÃO -->
+<main id="vAguarda" class="view hide">
+  <div class="card narrow login">
+    <img class="loginlogo" src="../logo.webp" alt="">
+    <h2>Pedido enviado!</h2>
+    <p class="mut">Seu acesso ao RH está aguardando aprovação. Assim que for liberado, é só abrir este link de novo.</p>
+    <button class="btn g full" id="bAgVer">Já fui aprovado, verificar</button>
   </div>
 </main>
 

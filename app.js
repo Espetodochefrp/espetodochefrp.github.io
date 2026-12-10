@@ -102,7 +102,7 @@ function tick() {
 }
 tick(); setInterval(tick, 1000);
 
-function mostra(id) { for (const v of ['vLogin', 'vSetup', 'vNova', 'vFunc', 'vRH']) $('#' + v).classList.toggle('hide', v !== id); }
+function mostra(id) { for (const v of ['vLogin', 'vSetup', 'vPedido', 'vAguarda', 'vNova', 'vFunc', 'vRH']) $('#' + v).classList.toggle('hide', v !== id); }
 function tabs(nav, map, cb) {
   nav.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -116,7 +116,7 @@ function tabs(nav, map, cb) {
 async function telaLogin() {
   mostra('vLogin'); $('#bSair').classList.add('hide'); $('#quem').textContent = MODO_RH ? 'Painel do RH' : 'Espetaria do Chef';
   if (!MODO_RH) return;
-  try { const s = await getDoc(doc(db, 'config', 'setup')); $('#bSetup').classList.toggle('hide', s.exists()); } catch (e) { }
+  try { const s = await getDoc(doc(db, 'config', 'setup')); $('#bSetup').classList.toggle('hide', s.exists()); $('#bPedido').classList.toggle('hide', !s.exists()); } catch (e) { }
 }
 $('#fLogin').addEventListener('submit', async e => {
   e.preventDefault(); const m = $('#lMsg'); m.textContent = '';
@@ -132,6 +132,21 @@ $('#bEsqueci').addEventListener('click', async () => {
   catch (err) { m.className = 'msg err'; m.textContent = erroFb(err); }
 });
 $('#bSetup').addEventListener('click', () => mostra('vSetup'));
+$('#bPedido').addEventListener('click', () => mostra('vPedido'));
+$('#bPedVoltar').addEventListener('click', telaLogin);
+$('#bAgVer').addEventListener('click', () => location.reload());
+$('#fPedido').addEventListener('submit', async e => {
+  e.preventDefault(); const m = $('#pMsg'); m.textContent = '';
+  if ($('#pS1').value.length < 6) { m.textContent = 'A senha precisa ter pelo menos 6 letras ou números.'; return; }
+  if ($('#pS1').value !== $('#pS2').value) { m.textContent = 'As duas senhas não estão iguais.'; return; }
+  const b = e.target.querySelector('button.btn'); b.disabled = true; criando = true;
+  try {
+    const usuario = $('#pUser').value.trim();
+    const cred = await createUserWithEmailAndPassword(auth, emailDe(usuario), $('#pS1').value);
+    await setDoc(doc(db, 'users', cred.user.uid), { nome: $('#pNome').value.trim(), usuario, papel: 'pendente', ativo: false, device: null, pedidoEm: serverTimestamp() });
+    criando = false; mostra('vAguarda'); $('#bSair').classList.remove('hide');
+  } catch (err) { criando = false; b.disabled = false; m.textContent = err.code === 'permission-denied' ? 'O app ainda não está pronto para pedidos. Avise o RH principal.' : erroFb(err); }
+});
 $('#lVer').addEventListener('change', e => { $('#lSenha').type = e.target.checked ? 'text' : 'password'; });
 try { const u = localStorage.getItem('pontoUser'); if (u) $('#lUser').value = u; } catch (e) { }
 $('#bVoltar').addEventListener('click', telaLogin);
@@ -162,6 +177,8 @@ onAuthStateChanged(auth, async user => {
     try { const g = await getDoc(doc(db, 'config', 'geral')); if (g.exists()) { geral = { ...GERAL_PADRAO, ...g.data() }; temGeral = true; } } catch (e) { }
     $('#quem').textContent = perfil.nome + (perfil.papel === 'rh' ? ' · RH' : '');
     $('#bSair').classList.remove('hide');
+    if (perfil.papel === 'pendente') { mostra('vAguarda'); return; }
+    if (perfil.papel === 'recusado') { aviso('Seu pedido de acesso ao RH não foi aprovado.'); mostra(null); return; }
     if (perfil.ativo === false) { aviso('Seu acesso está desativado. Fale com o RH.'); mostra(null); return; }
     if (perfil.papel === 'rh' && !MODO_RH) { location.replace('/rh/'); return; }
     if (perfil.papel !== 'rh' && MODO_RH) { await signOut(auth); aviso('Este link é só do RH. Para bater o ponto use: espetodochefrp.github.io'); return; }
@@ -335,7 +352,7 @@ function iniciaRH() {
   renderRH();
 }
 const editando = () => { const a = document.activeElement; return a && /INPUT|SELECT/.test(a.tagName) && a.closest('#rEquipe,#rConfig,#sheet'); };
-const funcs = () => equipe.filter(u => u.papel !== 'rh' || u.salario > 0).sort((a, b) => a.nome.localeCompare(b.nome));
+const funcs = () => equipe.filter(u => u.papel === 'func' || (u.papel === 'rh' && u.salario > 0)).sort((a, b) => a.nome.localeCompare(b.nome));
 
 function renderRH() {
   if (tabR === 'hoje') renderHoje(); else if (tabR === 'mes') renderMes(); else if (tabR === 'equipe') renderEquipe(); else renderConfig();
@@ -481,11 +498,19 @@ function cardLink() {
   <p class="mut" style="margin:6px 0">Usuário <b>${esc(ultimoCad.usuario)}</b> · senha provisória <b>${esc(ultimoCad.senha)}</b></p>
   <div class="fact" style="margin-top:6px"><a class="btn sm" style="text-decoration:none;display:inline-flex;align-items:center" target="_blank" rel="noopener" href="${wa(msgAcesso(ultimoCad))}">Enviar pelo WhatsApp</a><button type="button" class="btn g sm" data-copy="acesso">Copiar mensagem</button></div></div>` : ''}`;
 }
+function cardPedidos() {
+  const p = equipe.filter(u => u.papel === 'pendente');
+  if (!p.length) return '';
+  return `<div class="card" style="margin-bottom:14px;border-color:var(--gold)"><h3>Pedidos de acesso ao RH (${p.length})</h3>
+  ${p.map(u => `<div class="row" style="margin-top:10px"><div><h3>${esc(u.nome)}</h3><div class="sub">Usuário: ${esc(u.usuario)}</div></div>
+  <div class="fact" style="margin:0"><button class="btn sm" data-apr="${esc(u.id)}">Aprovar</button><button class="btn g sm" data-rec="${esc(u.id)}">Recusar</button></div></div>`).join('')}
+  <p class="note">Aprove só quem realmente cuida do RH: essa pessoa vai ver e corrigir o ponto de todos.</p></div>`;
+}
 function renderEquipe() {
   const u = editId ? equipe.find(x => x.id === editId) : null;
   const v = (k, d = '') => esc(u ? (u[k] ?? d) : d);
   const folgas = u ? (u.folgas || []) : [1];
-  $('#rEquipe').innerHTML = cardLink() + `<form class="card" id="fEq" style="margin-bottom:18px"><h3>${u ? 'Editar ' + esc(u.nome) : 'Cadastrar funcionário ou RH'}</h3>
+  $('#rEquipe').innerHTML = cardPedidos() + cardLink() + `<form class="card" id="fEq" style="margin-bottom:18px"><h3>${u ? 'Editar ' + esc(u.nome) : 'Cadastrar funcionário ou RH'}</h3>
   <div class="grid2">
     <div><label for="qNome">Nome completo</label><input id="qNome" required value="${v('nome')}"></div>
     ${u ? `<div><label>Usuário de acesso</label><input value="${v('usuario')}" disabled></div>` : `<div><label for="qUser">Usuário ou e-mail (para entrar)</label><input id="qUser" autocapitalize="none" required placeholder="joao.silva"></div>
@@ -500,13 +525,19 @@ function renderEquipe() {
   <label>Dias de folga</label><div class="dias">${DSEM.map((d, i) => `<label><input type="checkbox" name="fg" value="${i}" ${folgas.includes(i) ? 'checked' : ''}>${d}</label>`).join('')}</div>
   <div class="msg err" id="qMsg"></div>
   <div class="fact"><button class="btn">${u ? 'Salvar alterações' : 'Cadastrar'}</button>${u ? '<button type="button" class="btn g" id="qCanc">Cancelar</button>' : ''}</div></form>
-  <div class="list">${[...equipe].sort((a, b) => (a.ativo === false) - (b.ativo === false) || a.nome.localeCompare(b.nome)).map(x => `<div class="row"><div><h3>${esc(x.nome)} ${x.papel === 'rh' ? '<span class="pill p-int">RH</span>' : ''} ${x.ativo === false ? '<span class="pill p-off">desativado</span>' : ''}</h3>
+  <div class="list">${[...equipe].filter(x => x.papel === 'func' || x.papel === 'rh').sort((a, b) => (a.ativo === false) - (b.ativo === false) || a.nome.localeCompare(b.nome)).map(x => `<div class="row"><div><h3>${esc(x.nome)} ${x.papel === 'rh' ? '<span class="pill p-int">RH</span>' : ''} ${x.ativo === false ? '<span class="pill p-off">desativado</span>' : ''}</h3>
     <div class="sub">Usuário: ${esc(x.usuario)} · ${esc(x.entrada)}–${esc(x.saida)} · folga: ${(x.folgas || []).map(i => DSEM[i]).join(', ') || 'nenhuma'}${x.salario ? ' · ' + brl(+x.salario) : ''} · celular: ${x.device ? 'vinculado' : 'livre (vincula no próximo login)'}</div></div>
     <div class="fact" style="margin:0"><button class="btn g sm" data-ed="${esc(x.id)}">Editar</button>${x.papel !== 'rh' ? `<button class="btn g sm" data-dev="${esc(x.id)}">Liberar novo celular</button>` : ''}${x.id !== perfil.id ? `<button class="btn g sm" data-at="${esc(x.id)}">${x.ativo === false ? 'Reativar' : 'Desativar'}</button>` : ''}</div></div>`).join('')}</div>
   <p class="note">Esqueceu a senha? Quem tem e-mail usa "Esqueci a senha" no login. Quem entra só com usuário: desative o cadastro e crie um novo usuário.</p>`;
 }
 $('#rEquipe').addEventListener('click', async e => {
   const t = e.target;
+  if (t.dataset.apr || t.dataset.rec) {
+    t.disabled = true;
+    try { await updateDoc(doc(db, 'users', t.dataset.apr || t.dataset.rec), t.dataset.apr ? { papel: 'rh', ativo: true } : { papel: 'recusado', ativo: false }); aviso(t.dataset.apr ? 'Acesso ao RH liberado.' : 'Pedido recusado.'); }
+    catch (err) { t.disabled = false; aviso(erroFb(err)); }
+    return;
+  }
   if (t.dataset.copy) {
     const txt = t.dataset.copy === 'link' ? LINK_FUNC : msgAcesso(ultimoCad);
     try { await navigator.clipboard.writeText(txt); const o = t.textContent; t.textContent = 'Copiado!'; setTimeout(() => t.textContent = o, 1800); }
