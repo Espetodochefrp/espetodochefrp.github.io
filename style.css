@@ -126,3 +126,4 @@ table.plan td,table.plan th{white-space:nowrap}
   .esp .ass span{display:block;border-top:1px solid #000;margin-bottom:3px}
   .esp .data{margin-top:14px;font-size:9pt}
 }
+.msg.aviso-fixo{background:#3a1d1d;border:1px solid var(--bad);border-radius:12px;padding:10px 12px;color:#ffd3cc}

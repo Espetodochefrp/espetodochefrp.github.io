@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1796986013";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, calcDia, calcMes, distancia } from "./calc.js?v=1796986013";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797003519";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, calcDia, calcMes, distancia } from "./calc.js?v=1797003519";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -14,7 +14,7 @@ const emailDe = u => { u = u.trim().toLowerCase(); return u.includes('@') ? u : 
 function aviso(t) { const a = $('#aviso'); a.textContent = t || ''; a.classList.toggle('hide', !t); }
 function erroFb(e) {
   const c = e && e.code || '';
-  if (c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found')) return 'Usuário ou senha incorretos.';
+  if (c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found')) return 'Usuário ou senha incorretos. Confira e tente de novo. Se você ainda não tem cadastro, fale com o RH da Espetaria.';
   if (c.includes('email-already-in-use')) return 'Esse usuário já existe.';
   if (c.includes('weak-password')) return 'A senha precisa de pelo menos 6 caracteres.';
   if (c.includes('permission-denied')) return 'Ação não permitida.';
@@ -122,7 +122,7 @@ $('#fLogin').addEventListener('submit', async e => {
   e.preventDefault(); const m = $('#lMsg'); m.textContent = '';
   const b = e.target.querySelector('button'); b.disabled = true;
   try { await signInWithEmailAndPassword(auth, emailDe($('#lUser').value), $('#lSenha').value); try { localStorage.setItem('pontoUser', $('#lUser').value.trim()); } catch (e) { } }
-  catch (err) { m.textContent = erroFb(err); }
+  catch (err) { m.className = 'msg err aviso-fixo'; m.textContent = erroFb(err); }
   b.disabled = false;
 });
 $('#bEsqueci').addEventListener('click', async () => {
@@ -161,6 +161,7 @@ $('#fPedido').addEventListener('submit', async e => {
     location.reload();
   } catch (err) { criando = false; b.disabled = false; m.textContent = err.code === 'permission-denied' ? 'Código do RH incorreto. Confira com o responsável pelo RH.' : err.code === 'usuario-existe' ? 'Esse usuário já existe com outra senha. Escolha outro nome de usuário.' : erroFb(err) + ' (' + (err.code || err.message || 'erro') + ')'; }
 });
+['#lUser', '#lSenha'].forEach(q => $(q).addEventListener('input', () => { const m = $('#lMsg'); if (m.classList.contains('aviso-fixo')) { m.textContent = ''; m.className = 'msg err'; } }));
 $('#lVer').addEventListener('change', e => { $('#lSenha').type = e.target.checked ? 'text' : 'password'; });
 try { const u = localStorage.getItem('pontoUser'); if (u) $('#lUser').value = u; } catch (e) { }
 $('#bVoltar').addEventListener('click', telaLogin);
@@ -180,22 +181,28 @@ $('#fSetup').addEventListener('submit', async e => {
 });
 $('#bSair').addEventListener('click', () => { if (confirm('Sair do app? Para entrar de novo vai precisar da senha.')) signOut(auth); });
 
+let msgSaida = '';
+async function sairCom(msg) { msgSaida = msg; await signOut(auth); }
 onAuthStateChanged(auth, async user => {
   if (criando) return;
   unsubAll(); perfil = null; aviso('');
-  if (!user) return telaLogin();
+  if (!user) {
+    await telaLogin();
+    if (msgSaida) { const m = $('#lMsg'); m.className = 'msg err aviso-fixo'; m.textContent = msgSaida; msgSaida = ''; }
+    return;
+  }
   try {
     const s = await getDoc(doc(db, 'users', user.uid));
-    if (!s.exists() || s.data().apagado) { aviso('Seu cadastro não foi encontrado. Fale com o RH.'); await signOut(auth); return; }
+    if (!s.exists() || s.data().apagado) { await sairCom('Não encontramos seu cadastro. Fale com o RH da Espetaria para liberar seu acesso.'); return; }
     perfil = { id: user.uid, ...s.data() };
     try { const g = await getDoc(doc(db, 'config', 'geral')); if (g.exists()) { geral = { ...GERAL_PADRAO, ...g.data() }; temGeral = true; } } catch (e) { }
     $('#quem').textContent = perfil.nome + (perfil.papel === 'rh' ? ' · RH' : '');
     $('#bSair').classList.remove('hide');
     if (perfil.papel === 'pendente') { mostra('vAguarda'); return; }
-    if (perfil.papel === 'recusado') { aviso('Seu pedido de acesso ao RH não foi aprovado.'); mostra(null); return; }
-    if (perfil.ativo === false) { aviso('Seu acesso está desativado. Fale com o RH.'); mostra(null); return; }
+    if (perfil.papel === 'recusado') { await sairCom('Seu pedido de acesso ao RH não foi aprovado.'); return; }
+    if (perfil.ativo === false) { await sairCom('Seu acesso está desativado. Fale com o RH da Espetaria.'); return; }
     if (perfil.papel === 'rh' && !MODO_RH) { location.replace('/rh/'); return; }
-    if (perfil.papel !== 'rh' && MODO_RH) { await signOut(auth); aviso('Este link é só do RH. Para bater o ponto use: espetodochefrp.github.io'); return; }
+    if (perfil.papel !== 'rh' && MODO_RH) { await sairCom('Este link é só do RH. Para bater o ponto, use o link dos funcionários: espetodochefrp.github.io'); return; }
     if (perfil.papel === 'rh' && perfil.trocarSenha) { $('#vNova .esq').classList.add('hide'); mostra('vNova'); $('#nNome').textContent = perfil.nome.split(' ')[0]; return; }
     if (perfil.papel === 'rh') iniciaRH(); else iniciaFunc();
   } catch (err) { aviso(erroFb(err)); }
