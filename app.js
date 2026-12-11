@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1796946046";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, calcDia, calcMes, distancia } from "./calc.js?v=1796946046";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1796986013";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, calcDia, calcMes, distancia } from "./calc.js?v=1796986013";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -213,10 +213,6 @@ async function iniciaFunc() {
   if (!perfil.device && DEVICE) {
     try { await updateDoc(doc(db, 'users', perfil.id), { device: DEVICE }); perfil.device = DEVICE; } catch (e) { }
   }
-  subs.push(onSnapshot(query(collection(db, 'pedidos'), where('uid', '==', perfil.id)), s => {
-    meusPedidos = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.criado || 0) - (a.criado || 0)).filter(p => p.status === 'pendente' || Date.now() - (p.criado || 0) < 7 * 86400e3);
-    renderPunch();
-  }, () => { }));
   subs.push(onSnapshot(doc(db, 'users', perfil.id), s => { if (s.exists()) { perfil = { id: s.id, ...s.data() }; renderPunch(); } }));
   subs.push(onSnapshot(doc(db, 'config', 'geral'), s => { if (s.exists()) { geral = { ...GERAL_PADRAO, ...s.data() }; temGeral = true; renderPunch(); } }));
   iniciaGps();
@@ -285,9 +281,7 @@ function renderPunch() {
       return `<div class="passo4 espera"><span class="n">${i + 1}</span><span class="nm">${NOMES[t]}</span><b class="num">--:--</b></div>`;
     }).join('')}</div>
     ${!ops.length ? '<p class="msg okt">Jornada encerrada. Bom descanso!</p>' : ops.includes('saida') && ops.includes('saida_janta') ? '<p class="note">Sem janta hoje? Pode tocar direto em Saída.</p>' : ''}
-    <div class="msg" id="pMsg"></div>
-    <button class="link" id="bEsqueci2">Esqueci de bater o ponto</button>
-    ${meusPedidos.length ? `<div class="pedlist"><b>Seus pedidos de correção</b>${meusPedidos.slice(0, 5).map(p => `<div class="mk"><span>${dBr(p.dia)} · ${CURTO[p.tipo]} <b class="num">${esc(p.hora)}</b></span><span class="pill ${p.status === 'aprovado' ? 'p-on' : p.status === 'recusado' ? 'p-bad' : 'p-int'}">${p.status === 'aprovado' ? 'Aprovado' : p.status === 'recusado' ? 'Recusado' : 'Aguardando RH'}</span></div>`).join('')}</div>` : ''}`;
+    <div class="msg" id="pMsg"></div>`;
 }
 
 function abreEsqueci() {
