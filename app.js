@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797078413";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797078413";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797079512";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797079512";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -227,7 +227,7 @@ onAuthStateChanged(auth, async user => {
 
 // ================= FUNCIONÁRIO =================
 let aberto = null, local = null, watchId = null, meusPedidos = [];
-tabs($('#tabsF'), { bater: '#fBater', meu: '#fMeu', conta: '#fConta' }, t => { if (t === 'meu') meuCartao(); if (t === 'conta') minhaConta(); });
+tabs($('#tabsF'), { bater: '#fBater', meu: '#fMeu', docs: '#fDocs', conta: '#fConta' }, t => { if (t === 'meu') meuCartao(); if (t === 'docs') meusDocs(); if (t === 'conta') minhaConta(); });
 
 async function iniciaFunc() {
   // primeiro acesso: troca a senha provisória antes de tudo
@@ -240,6 +240,7 @@ async function iniciaFunc() {
   subs.push(onSnapshot(doc(db, 'users', perfil.id), s => { if (s.exists()) { perfil = { id: s.id, ...s.data() }; renderPunch(); } }));
   subs.push(onSnapshot(doc(db, 'config', 'geral'), s => { if (s.exists()) { geral = { ...GERAL_PADRAO, ...s.data() }; temGeral = true; renderPunch(); } }));
   iniciaGps();
+  meusDocs();
   await carregaAberto();
 }
 
@@ -404,7 +405,7 @@ function tabelaDias(dias, rh) {
 
 // ================= RH =================
 let equipe = [], tabR = 'hoje', hojeRegs = [], pedidos = [], senhaPeds = [];
-tabs($('#tabsR'), { hoje: '#rHoje', mes: '#rMes', plan: '#rPlan', equipe: '#rEquipe', config: '#rConfig' }, t => { tabR = t; renderRH(); });
+tabs($('#tabsR'), { hoje: '#rHoje', mes: '#rMes', plan: '#rPlan', docs: '#rDocs', equipe: '#rEquipe', config: '#rConfig' }, t => { tabR = t; renderRH(); });
 
 function iniciaRH() {
   mostra('vRH');
@@ -423,7 +424,7 @@ const editando = () => { const a = document.activeElement; return a && /INPUT|SE
 const funcs = () => equipe.filter(u => u.papel === 'func' && !u.apagado).sort((a, b) => a.nome.localeCompare(b.nome));
 
 function renderRH() {
-  if (tabR === 'hoje') renderHoje(); else if (tabR === 'mes') renderMes(); else if (tabR === 'plan') renderPlan(); else if (tabR === 'equipe') renderEquipe(); else renderConfig();
+  if (tabR === 'hoje') renderHoje(); else if (tabR === 'mes') renderMes(); else if (tabR === 'plan') renderPlan(); else if (tabR === 'docs') renderDocs(); else if (tabR === 'equipe') renderEquipe(); else renderConfig();
 }
 setInterval(() => { if (perfil?.papel === 'rh' && tabR === 'hoje') renderHoje(); }, 60000);
 
@@ -555,14 +556,26 @@ function desenhaPlan() {
   const horasRows = H.dias.filter(r => !r.futuro && !r.antes).map(r => ({ html: `<tr class="click ${r.falta ? 'falta' : ''}" data-pu="${esc(u.id)}" data-pd="${r.dia}"><td class="num">${dBr(r.dia)}${r.feriado ? ' <span class="pill p-int">feriado</span>' : ''}</td>${TIPOS.map(tp => `<td class="r num">${hm(r.M?.[tp])}</td>`).join('')}<td class="r num">${r.trab ? hmin(r.trab) : ''}</td><td class="r num">${r.atraso ? hmin(r.atraso) : ''}</td><td class="r num">${r.saiuAntes ? hmin(r.saiuAntes) : ''}</td><td class="r num">${r.extra ? hmin(r.extra) : ''}</td><td class="r num">${r.extra100 ? hmin(r.extra100) : ''}</td><td class="r">${esc(sitTxt(r))}${r.ajuste ? ' <span class="pill p-int">ajustado</span>' : ''}</td><td><button class="btn g sm">Editar</button></td></tr>` }));
   $('#pOut').innerHTML = `<button class="link inl" id="pVolta" style="font-size:16px;padding:6px 0">← Todas as pastas</button>
   <h3 style="margin:6px 0 2px">📁 ${esc(u.nome)}</h3><p class="mut" style="margin:0 0 4px">${esc(nomeMes(mesR))} · horário ${esc(u.entrada)}–${esc(u.saida)}</p><p class="periodo">${periodoTxt()}</p>
-  <div class="subtabs"><button data-pa="horas" class="${planAba === 'horas' ? 'on' : ''}">Planilha de horários</button><button data-pa="valores" class="${planAba === 'valores' ? 'on' : ''}">Planilha de valores</button></div>
+  <div class="subtabs"><button data-pa="horas" class="${planAba === 'horas' ? 'on' : ''}">Horários</button><button data-pa="valores" class="${planAba === 'valores' ? 'on' : ''}">Pagamento</button><button data-pa="docs" class="${planAba === 'docs' ? 'on' : ''}">Holerites e documentos</button></div>
   <div class="fact" style="margin:10px 0 12px"><button class="btn sm" id="pXlsUm">Baixar Excel deste funcionário</button><button class="btn g sm" id="pEsp">Espelho para assinar (PDF)</button><button class="btn g sm" id="pHol">Holerite para assinar (2 vias)</button></div>
-  ${planAba === 'horas' ? tab([...H.cab, ''], horasRows, [...H.tot, '']) + '<p class="note">Toque em Editar para corrigir um horário.</p>'
+  ${planAba === 'docs' ? '<div id="pDocs"><p class="mut">Carregando documentos…</p></div>' : planAba === 'horas' ? tab([...H.cab, ''], horasRows, [...H.tot, '']) + '<p class="note">Toque em Editar para corrigir um horário.</p>'
     : (semSal(u) ? '<div class="card mut" style="margin-bottom:12px">Cadastre o salário deste funcionário na aba Equipe para calcular os valores.</div>' : '') +
       tab(['Item', 'Horas', 'Valor (R$)'], V.resumo.map((r, k) => k >= V.resumo.length - 2 ? { html: `<tr class="tot"><td>${esc(r[0])}</td><td class="r num">${esc(r[1])}</td><td class="r num"><b>${esc(r[2])}</b></td></tr>` } : r), null, 'valores') +
       '<h3 style="margin:16px 0 6px;font-size:16px">Dia a dia</h3>' + tab(V.cabDias, V.diasV, null) +
       '<p class="note">Valor estimado para conferência do contador. Hora extra +50%; feriado e folga trabalhada +100%; falta = 1/30 do salário. Sem adicional noturno.</p>'}`;
+  if (planAba === 'docs') pastaDocs(u);
 }
+let docsPasta = [];
+async function pastaDocs(u) {
+  try {
+    const q = await getDocs(query(collection(db, 'documentos'), where('uid', '==', u.id)));
+    docsPasta = q.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.mes.localeCompare(a.mes) || a.tipo.localeCompare(b.tipo));
+  } catch (err) { $('#pDocs').innerHTML = `<p class="msg err">${esc(erroFb(err))}</p>`; return; }
+  const meses = [...new Set(docsPasta.map(d => d.mes))];
+  $('#pDocs').innerHTML = meses.length ? meses.map(m => `<div class="card" style="margin-bottom:10px"><h3 style="margin-bottom:4px">${esc(nomeMes(m).replace(/^./, c => c.toUpperCase()))}</h3>${docsPasta.filter(d => d.mes === m).map(d => `<div class="mk"><span>${TIPO_DOC[d.tipo]}</span><span class="fact" style="margin:0;align-items:center">${statusDoc(d)}<button class="btn g sm" data-pdoc="${esc(d.id)}">Abrir</button></span></div>`).join('')}</div>`).join('')
+    : '<div class="card mut">Nenhum holerite ou espelho gerado ainda para esta pessoa. Gere na aba Arquivo, no fim do mês.</div>';
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-pdoc]'); if (b) abreDoc(docsPasta.find(d => d.id === b.dataset.pdoc), 'rh'); });
 $('#rPlan').addEventListener('click', e => {
   const pa = e.target.closest('[data-pasta]'); if (pa) { planU = pa.dataset.pasta; planAba = 'horas'; desenhaPlan(); scrollTo({ top: 0 }); return; }
   if (e.target.id === 'pVolta') { planU = ''; desenhaPlan(); return; }
@@ -606,6 +619,154 @@ function baixa(linhas, nome) {
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+// ===== documentos guardados e assinatura no celular =====
+const fmtTs = ts => { const d = ts?.toDate?.(); return d ? d.toLocaleDateString('pt-BR') + ' às ' + hm(d) : ''; };
+function comAssinaturas(html, d) {
+  const img = (src, quem, em) => `<img class="sigimg" src="${src}" alt="assinatura"><em class="sigtxt">Assinado eletronicamente por ${esc(quem)} em ${esc(em)}</em>`;
+  return html
+    .replace(/<i class="sig" data-k="func"><\/i>/g, d.assinFunc && String(d.assinFunc).startsWith('data:image/') ? img(d.assinFunc, d.nome, fmtTs(d.assinFuncEm)) : '')
+    .replace(/<i class="sig" data-k="rh"><\/i>/g, d.assinRH && String(d.assinRH).startsWith('data:image/') ? img(d.assinRH, d.assinRHNome || 'RH', fmtTs(d.assinRHEm)) : '')
+    .replace(/<i class="sig" data-k="data"><\/i>/g, d.assinFuncEm ? `<em class="sigdata">${esc(fmtTs(d.assinFuncEm).split(' ')[0])}</em>` : '');
+}
+function docParaImprimir(d) {
+  if (d.tipo === 'holerite') return `<section class="holpag">${comAssinaturas(d.html.replace('%%VIA%%', 'Via do empregador'), d)}${CORTE}${comAssinaturas(d.html.replace('%%VIA%%', 'Via do funcionário'), d)}</section>`;
+  return comAssinaturas(d.html, d);
+}
+function imprimeHTML(html) {
+  let box = $('#print'); if (!box) { box = document.createElement('div'); box.id = 'print'; document.body.appendChild(box); }
+  box.innerHTML = html; document.body.classList.add('imp');
+  const fim = () => { document.body.classList.remove('imp'); removeEventListener('afterprint', fim); };
+  addEventListener('afterprint', fim);
+  setTimeout(() => { window.print(); setTimeout(fim, 1500); }, 300);
+}
+const TIPO_DOC = { espelho: 'Espelho de ponto', holerite: 'Holerite (recibo de pagamento)' };
+const statusDoc = d => d.assinFunc ? `<span class="pill p-on">Assinado em ${esc(fmtTs(d.assinFuncEm))}</span>` : '<span class="pill p-int">Aguardando assinatura</span>';
+// quadro para assinar com o dedo
+function padAssinatura(box) {
+  box.innerHTML = '<canvas class="pad"></canvas><div class="fact" style="margin-top:6px"><button type="button" class="btn g sm" data-limpa>Limpar</button><span class="mut" style="font-size:13px;align-self:center">Assine com o dedo dentro do quadro</span></div>';
+  const c = box.querySelector('canvas'), r = window.devicePixelRatio || 1;
+  const W = box.clientWidth || 320, H = 170;
+  c.width = W * r; c.height = H * r; c.style.width = W + 'px'; c.style.height = H + 'px';
+  const g = c.getContext('2d'); g.scale(r, r); g.lineWidth = 2.6; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#111';
+  let des = false, usado = false, ult = null;
+  const pt = e => { const b = c.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  c.addEventListener('pointerdown', e => { des = true; ult = pt(e); c.setPointerCapture(e.pointerId); e.preventDefault(); });
+  c.addEventListener('pointermove', e => { if (!des) return; const p = pt(e); g.beginPath(); g.moveTo(...ult); g.lineTo(...p); g.stroke(); ult = p; usado = true; e.preventDefault(); });
+  const solta = () => { des = false; }; c.addEventListener('pointerup', solta); c.addEventListener('pointercancel', solta);
+  box.querySelector('[data-limpa]').addEventListener('click', () => { g.clearRect(0, 0, W, H); usado = false; });
+  return {
+    vazio: () => !usado,
+    imagem: () => { // reduz para economizar espaço
+      const o = document.createElement('canvas'); const k = Math.min(1, 480 / W); o.width = Math.round(W * k); o.height = Math.round(H * k);
+      const og = o.getContext('2d'); og.fillStyle = '#fff'; og.fillRect(0, 0, o.width, o.height); og.drawImage(c, 0, 0, o.width, o.height);
+      return o.toDataURL('image/jpeg', 0.7);
+    }
+  };
+}
+let docAberto = null, padAtual = null;
+function abreDoc(d, modo) {
+  docAberto = d; padAtual = null;
+  const html = d.tipo === 'holerite' ? comAssinaturas(d.html.replace('%%VIA%%', modo === 'rh' ? 'Via do empregador' : 'Via do funcionário'), d) : comAssinaturas(d.html, d);
+  const podeFunc = modo === 'func' && !d.assinFunc;
+  const podeRH = modo === 'rh' && d.tipo === 'espelho' && !d.assinRH;
+  $('#sheet').innerHTML = `<h3>${TIPO_DOC[d.tipo]} · ${esc(nomeMes(d.mes))}</h3><p style="margin:4px 0 10px">${statusDoc(d)}${d.assinRH ? ' <span class="pill p-on">Empregador assinou</span>' : ''}</p>
+  <div class="papelbox"><div class="papel">${html}</div></div>
+  ${podeFunc ? `<p class="mut" style="margin:12px 0 6px">Confira tudo. Se estiver certo, assine abaixo. Se algo estiver errado, não assine e fale com o RH.</p><div id="padBox"></div>
+    <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-top:10px"><input type="checkbox" id="docOk"> Conferi e concordo com ${d.tipo === 'holerite' ? 'os valores' : 'os horários'} deste documento</label>` : ''}
+  ${podeRH ? `<p class="mut" style="margin:12px 0 6px">Assinatura do empregador (opcional):</p><div id="padBox"></div>` : ''}
+  <div class="msg err" id="docMsg"></div>
+  <div class="fact">${podeFunc ? '<button class="btn" id="docAssina">Assinar</button>' : ''}${podeRH ? '<button class="btn" id="docAssinaRH">Assinar como empregador</button>' : ''}<button class="btn g" id="docPrint">Imprimir / PDF</button><button type="button" class="btn g" id="ajX">Fechar</button></div>`;
+  $('#sheet').classList.add('grande');
+  $('#modal').classList.remove('hide');
+  const pap = $('#sheet .papel'); const ajusta = () => { pap.style.zoom = Math.min(1, ($('#sheet .papelbox').clientWidth - 4) / 760); }; ajusta();
+  if (podeFunc || podeRH) padAtual = padAssinatura($('#padBox'));
+}
+document.addEventListener('click', async e => {
+  if (e.target.id === 'docPrint' && docAberto) { fechaModal(); imprimeHTML(docParaImprimir(docAberto)); return; }
+  if ((e.target.id === 'docAssina' || e.target.id === 'docAssinaRH') && docAberto && padAtual) {
+    const m = $('#docMsg'); const func = e.target.id === 'docAssina';
+    if (func && !$('#docOk').checked) { m.textContent = 'Marque a caixa confirmando que conferiu o documento.'; return; }
+    if (padAtual.vazio()) { m.textContent = 'Faça a sua assinatura no quadro.'; return; }
+    e.target.disabled = true;
+    const img = padAtual.imagem();
+    try {
+      const ref = doc(db, 'documentos', docAberto.id);
+      if (func) await updateDoc(ref, { assinFunc: img, assinFuncEm: serverTimestamp(), assinFuncDevice: DEVICE || 'sem-id', status: 'assinado' });
+      else await updateDoc(ref, { assinRH: img, assinRHEm: serverTimestamp(), assinRHNome: perfil.nome });
+      const s2 = await getDoc(ref); abreDoc({ id: s2.id, ...s2.data() }, func ? 'func' : 'rh');
+      $('#docMsg').className = 'msg okt'; $('#docMsg').textContent = 'Assinatura salva.';
+      if (func) meusDocs(); else if (tabR === 'docs') renderDocs();
+    } catch (err) { e.target.disabled = false; m.textContent = erroFb(err); }
+  }
+});
+
+// ----- funcionário: aba Documentos -----
+let docsFunc = [];
+async function meusDocs() {
+  const box = $('#fDocs'); if (!box) return;
+  try {
+    const q = await getDocs(query(collection(db, 'documentos'), where('uid', '==', perfil.id)));
+    docsFunc = q.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.mes.localeCompare(a.mes) || a.tipo.localeCompare(b.tipo));
+  } catch (err) { box.innerHTML = `<p class="msg err">${esc(erroFb(err))}</p>`; return; }
+  const pend = docsFunc.filter(d => !d.assinFunc).length;
+  const tb = $('#tabsF [data-t=docs]'); if (tb) tb.textContent = pend ? `Documentos (${pend})` : 'Documentos';
+  box.innerHTML = docsFunc.length ? `<div class="list">${docsFunc.map(d => `<div class="row"><div><h3>${TIPO_DOC[d.tipo]}</h3><div class="sub">${esc(nomeMes(d.mes))}</div></div><div class="fact" style="margin:0;align-items:center">${statusDoc(d)}<button class="btn ${d.assinFunc ? 'g' : ''} sm" data-fdoc="${esc(d.id)}">${d.assinFunc ? 'Ver' : 'Abrir e assinar'}</button></div></div>`).join('')}</div>`
+    : '<div class="card mut">Nenhum documento ainda. No fim do mês o RH envia aqui o seu espelho de ponto e o holerite para você conferir e assinar.</div>';
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-fdoc]'); if (b) abreDoc(docsFunc.find(d => d.id === b.dataset.fdoc), 'func'); });
+
+// ----- RH: aba Arquivo -----
+let docsMes = [];
+async function renderDocs() {
+  const box = $('#rDocs');
+  box.innerHTML = `<div class="bar"><div><label for="dM">Mês</label><input type="month" id="dM" value="${mesR}"></div></div>
+  <div class="card" style="margin-bottom:14px"><h3>Documentos do mês</h3><p class="mut" style="margin:6px 0 10px">Gera o espelho de ponto e o holerite de cada funcionário e manda para ele conferir e assinar no celular. Tudo fica guardado aqui para consultar depois.</p>
+  <button class="btn" id="dGera">Gerar e enviar para assinatura</button><div class="msg" id="dMsg"></div></div>
+  <div id="dOut"><p class="mut">Carregando…</p></div>`;
+  $('#dM').addEventListener('change', e => { mesR = e.target.value || mesAtual(); renderDocs(); });
+  $('#dGera').addEventListener('click', geraDocs);
+  try {
+    const q = await getDocs(query(collection(db, 'documentos'), where('mes', '==', mesR)));
+    docsMes = q.docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (err) { $('#dOut').innerHTML = `<p class="msg err">${esc(erroFb(err))}</p>`; return; }
+  const pessoas = [...new Map([...funcs().map(u => [u.id, u.nome]), ...docsMes.map(d => [d.uid, d.nome])]).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const total = docsMes.length, ass = docsMes.filter(d => d.assinFunc).length;
+  $('#dOut').innerHTML = (total ? `<p class="mut" style="margin:0 0 10px">${ass} de ${total} documentos assinados.</p>` : '') + `<div class="list">${pessoas.map(([uid, nome]) => {
+    const ds = docsMes.filter(d => d.uid === uid);
+    return `<div class="card"><h3 style="margin-bottom:6px">📁 ${esc(nome)}</h3>${['espelho', 'holerite'].map(tp => { const d = ds.find(x => x.tipo === tp);
+      return `<div class="mk"><span>${TIPO_DOC[tp]}</span><span class="fact" style="margin:0;align-items:center">${d ? statusDoc(d) + `<button class="btn g sm" data-rdoc="${esc(d.id)}">Abrir</button>` : '<span class="pill p-off">Não gerado</span>'}</span></div>`; }).join('')}</div>`;
+  }).join('') || '<div class="card mut">Nenhum funcionário.</div>'}</div>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-rdoc]'); if (b) abreDoc(docsMes.find(d => d.id === b.dataset.rdoc), 'rh'); });
+async function geraDocs() {
+  const m = $('#dMsg'); const b = $('#dGera'); b.disabled = true;
+  try {
+    m.className = 'msg'; m.textContent = 'Carregando os pontos do mês…';
+    await carregaMes();
+    const lista = funcs().filter(u => u.ativo !== false || (regsMes[u.id] && Object.keys(regsMes[u.id]).length));
+    const assinados = docsMes.filter(d => d.assinFunc);
+    let refazer = false;
+    if (assinados.length) refazer = confirm(`${assinados.length} documento(s) deste mês já foram assinados. Gerar de novo apaga essas assinaturas e o funcionário terá que assinar outra vez.
+
+OK = gerar de novo também os assinados
+Cancelar = manter os assinados e gerar só os outros`);
+    let n = 0, semSalario = [];
+    for (const u of lista) {
+      const tipos = { espelho: espelhoHTML(u) };
+      if (!semSal(u)) tipos.holerite = holeriteVia(u, '%%VIA%%'); else semSalario.push(u.nome.split(' ')[0]);
+      for (const [tipo, html] of Object.entries(tipos)) {
+        const id = `${u.id}_${mesR}_${tipo}`;
+        if (!refazer && assinados.some(d => d.id === id)) continue;
+        m.textContent = `Gerando ${TIPO_DOC[tipo].toLowerCase()} de ${u.nome.split(' ')[0]}…`;
+        await setDoc(doc(db, 'documentos', id), { uid: u.id, nome: u.nome, mes: mesR, tipo, html, criado: serverTimestamp(), por: perfil.id, status: 'aguardando', assinFunc: null, assinFuncEm: null, assinFuncDevice: null, assinRH: null, assinRHEm: null, assinRHNome: null });
+        n++;
+      }
+    }
+    await renderDocs();
+    const m2 = $('#dMsg'); m2.className = 'msg okt'; m2.textContent = `${n} documento(s) gerado(s) e enviado(s) para assinatura.` + (semSalario.length ? ` Sem holerite (falta salário): ${semSalario.join(', ')}.` : '');
+  } catch (err) { b.disabled = false; m.className = 'msg err'; m.textContent = erroFb(err); }
+}
+
 // ----- espelho de ponto para assinatura -----
 function espelhoHTML(u) {
   const { dias, t } = calcMes(u, mesR, regsMes[u.id] || {}, geral);
@@ -622,12 +783,12 @@ function espelhoHTML(u) {
   <tfoot><tr><td colspan="5">Totais do mês</td><td>${hmin(t.trab)}</td><td>${hmin(t.atraso)}</td><td>${hmin(t.saiuAntes)}</td><td>${hmin(t.extra)}</td><td>${hmin(t.extra100)}</td><td>${t.faltas} falta${t.faltas === 1 ? '' : 's'} · ${t.trabalhados} dias trab.</td></tr></tfoot></table>
   ${temAjuste ? '<p class="obs">* Horário lançado ou corrigido pelo RH.</p>' : ''}
   <p class="decl">Declaro que os horários registrados acima conferem com a minha jornada de trabalho no período de ${esc(nomeMes(mesR))}.</p>
-  <div class="ass"><div><span></span>${esc(u.nome)}<br><small>Funcionário</small></div><div><span></span>${esc(perfil.nome)}<br><small>RH / Empregador</small></div></div>
+  <div class="ass"><div><i class="sig" data-k="func"></i><span></span>${esc(u.nome)}<br><small>Funcionário</small></div><div><i class="sig" data-k="rh"></i><span></span>${esc(perfil.nome)}<br><small>RH / Empregador</small></div></div>
   <p class="data">Ribeirão Preto, ______ de ____________________ de ________</p>
   </section>`;
 }
 // ----- holerite (recibo de pagamento) em 2 vias -----
-function holeriteHTML(u) {
+function holeriteVia(u, nomeVia) {
   const { t } = calcMes(u, mesR, regsMes[u.id] || {}, geral);
   const sal = Number(u.salario) || 0;
   const pg = quintoDiaUtil(mesR, geral);
@@ -641,7 +802,7 @@ function holeriteHTML(u) {
     t.faltas ? ['Faltas', `${t.faltas} dia${t.faltas === 1 ? '' : 's'}`, 0, t.vFaltas] : null
   ].filter(Boolean);
   const venc = linhas.reduce((a, l) => a + l[2], 0), desc = linhas.reduce((a, l) => a + l[3], 0);
-  const via = nomeVia => `<div class="hol">
+  return `<div class="hol">
     <div class="hh"><img src="${new URL('logo.webp', import.meta.url).href}" alt=""><div><b>Espetaria do Chef</b><small>${esc(ENDERECO)}<br>CNPJ: ____________________</small></div>
     <div class="hr"><b>Recibo de pagamento de salário</b><small>Referência: ${esc(nomeMes(mesR))}</small><span class="via">${nomeVia}</span></div></div>
     <table class="hid"><tr><td><small>Funcionário</small>${esc(u.nome)}</td><td><small>Função</small>${esc(u.funcao || '—')}</td><td><small>Horário</small>${esc(u.entrada)} às ${esc(u.saida)}</td></tr></table>
@@ -651,10 +812,11 @@ function holeriteHTML(u) {
     <tr class="liq"><td colspan="3">Valor líquido a receber</td><td class="n">R$ ${n2(venc - desc)}</td></tr></tfoot></table>
     <p class="hobs">Salário base ${n2(sal)} · valor da hora ${n2(t.valorHora)} · pagamento até ${pad(pg.getDate())}/${pad(pg.getMonth() + 1)}/${pg.getFullYear()} (5º dia útil). Não inclui INSS, FGTS, IRRF nem outros descontos legais: confira com o contador.</p>
     <p class="hdecl">Declaro ter recebido a importância líquida discriminada neste recibo.</p>
-    <div class="hass"><div><span></span>Data: ____/____/________</div><div><span></span>${esc(u.nome)}<br><small>Assinatura do funcionário</small></div></div>
+    <div class="hass"><div><i class="sig" data-k="data"></i><span></span>Data: ____/____/________</div><div><i class="sig" data-k="func"></i><span></span>${esc(u.nome)}<br><small>Assinatura do funcionário</small></div></div>
   </div>`;
-  return `<section class="holpag">${via('Via do empregador')}<div class="corte">✂ - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -</div>${via('Via do funcionário')}</section>`;
 }
+const CORTE = '<div class="corte">✂ - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -</div>';
+const holeriteHTML = u => `<section class="holpag">${holeriteVia(u, 'Via do empregador')}${CORTE}${holeriteVia(u, 'Via do funcionário')}</section>`;
 function imprimeHolerite(lista) {
   lista = lista.filter(Boolean);
   if (!lista.length) { aviso('Nenhum funcionário para imprimir.'); return; }
@@ -772,7 +934,7 @@ function abreAtestado(uid) {
   $('#modal').classList.remove('hide');
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-atest]'); if (b) abreAtestado(b.dataset.atest); });
-const fechaModal = () => { $('#modal').classList.add('hide'); aj = null; };
+const fechaModal = () => { $('#sheet').classList.remove('grande'); $('#modal').classList.add('hide'); aj = null; };
 $('#modal').addEventListener('click', async e => {
   if (e.target.id === 'modal' || e.target.id === 'ajX') return fechaModal();
   if (e.target.id === 'ajZera' && aj) {
