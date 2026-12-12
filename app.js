@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797093287";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, cargaMin, divisorHoras, LANC_TIPOS, lancChave, lancDoMes, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797093287";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797099206";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, cargaMin, divisorHoras, LANC_TIPOS, lancChave, lancDoMes, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797099206";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -667,14 +667,27 @@ async function pastaDocs(u) {
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-pdoc]'); if (b) abreDocRH(docsPasta.find(d => d.id === b.dataset.pdoc), b); });
 // monta o documento com os dados de agora (função, salário, horários) para o mês pedido
-async function htmlAtual(uid, mes, tipo) {
+async function htmlAtual(uid, mes, tipo, uNovo) {
   const ant = mesR; mesR = mes;
   try {
-    await carregaMes(); const u = equipe.find(x => x.id === uid);
+    await carregaMes(); const u = uNovo || equipe.find(x => x.id === uid);
     if (!u || (tipo === 'holerite' && semSal(u))) return null;
     const { t } = calcMes(u, mes, regsMes[u.id] || {}, geral);
     return { u, t, html: tipo === 'holerite' ? holeriteVia(u, '%%VIA%%') : espelhoHTML(u) };
   } finally { if (ant !== mes) { mesR = ant; await carregaMes(); } }
+}
+// depois de editar o cadastro: refaz os documentos dessa pessoa que ninguém assinou ainda
+async function atualizaDocsDe(u) {
+  let n = 0;
+  try {
+    const q = await getDocs(query(collection(db, 'documentos'), where('uid', '==', u.id)));
+    for (const x of q.docs) {
+      const d = x.data(); if (d.assinFunc || d.assinRH) continue;
+      const r = await htmlAtual(u.id, d.mes, d.tipo, u);
+      if (r && (r.html !== d.html || u.nome !== d.nome)) { await updateDoc(x.ref, { html: r.html, nome: u.nome, atualizado: serverTimestamp() }); n++; }
+    }
+  } catch (err) { }
+  return n;
 }
 // RH abrindo um documento: se ninguém assinou ainda, atualiza sozinho antes de mostrar
 async function abreDocRH(d, botao) {
@@ -1359,7 +1372,11 @@ $('#rEquipe').addEventListener('submit', async e => {
     folgas: [...document.querySelectorAll('input[name=fg]:checked')].map(x => +x.value)
   };
   try {
-    if (editId) { await updateDoc(doc(db, 'users', editId), dados); }
+    if (editId) {
+      await updateDoc(doc(db, 'users', editId), dados);
+      const n = await atualizaDocsDe({ ...(equipe.find(x => x.id === editId) || {}), ...dados, id: editId });
+      if (n) aviso(`Cadastro salvo. ${n} documento(s) ainda não assinado(s) foram atualizados com os dados novos.`);
+    }
     else {
       const usuario = $('#qUser').value.trim();
       const senhaProv = $('#qSenha').value;
