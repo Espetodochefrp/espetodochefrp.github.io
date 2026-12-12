@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797081418";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797081418";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797083004";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797083004";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1108,6 +1108,7 @@ function renderEquipe() {
     <div><label for="qNome">Nome completo</label><input id="qNome" required value="${v('nome')}"></div>
     ${u ? `<div><label>Usuário de acesso</label><input value="${v('usuario')}" disabled></div>` : `<div><label for="qUser">Usuário ou e-mail (para entrar)</label><input id="qUser" autocapitalize="none" required placeholder="joao.silva"></div>
     <div><label for="qSenha">Senha provisória (mínimo 6)</label><input id="qSenha" minlength="6" required placeholder="ex.: 123456"></div>`}
+    <div><label for="qFun">Função / cargo (sai no holerite)</label><input id="qFun" list="qFunL" maxlength="60" value="${v('funcao')}" placeholder="ex.: Garçonete"><datalist id="qFunL"><option value="Garçom"><option value="Garçonete"><option value="Auxiliar de cozinha"><option value="Cozinheiro(a)"><option value="Churrasqueiro"><option value="Caixa"><option value="Atendente"><option value="Auxiliar de limpeza"><option value="Gerente"></datalist></div>
     <div><label for="qSal">Salário mensal (R$)</label><input id="qSal" type="number" min="0" step="0.01" inputmode="decimal" value="${v('salario', '')}" placeholder="opcional, para calcular valores"></div>
     <div><label for="qE">Horário de entrada</label><input id="qE" type="time" required value="${v('entrada', '17:00')}"></div>
     <div><label for="qS">Horário de saída</label><input id="qS" type="time" required value="${v('saida', '23:30')}"></div>
@@ -1119,7 +1120,7 @@ function renderEquipe() {
   <div class="msg err" id="qMsg"></div>
   <div class="fact"><button class="btn">${u ? 'Salvar alterações' : 'Cadastrar'}</button>${u ? '<button type="button" class="btn g" id="qCanc">Cancelar</button>' : ''}</div></form>
   <div class="list">${[...equipe].filter(x => (x.papel === 'func' || x.papel === 'rh') && !x.apagado).sort((a, b) => (a.ativo === false) - (b.ativo === false) || a.nome.localeCompare(b.nome)).map(x => `<div class="row"><div><h3>${esc(x.nome)} ${x.papel === 'rh' ? '<span class="pill p-int">RH</span>' : ''} ${x.ativo === false ? '<span class="pill p-off">desativado</span>' : ''}</h3>
-    <div class="sub">Usuário: ${esc(x.usuario)} · ${esc(x.entrada)}–${esc(x.saida)} · folga: ${(x.folgas || []).map(i => DSEM[i]).join(', ') || 'nenhuma'} · celular: ${x.device ? 'vinculado' : 'livre (vincula no próximo login)'}</div></div>
+    <div class="sub">${x.funcao ? esc(x.funcao) + ' · ' : ''}Usuário: ${esc(x.usuario)} · ${esc(x.entrada)}–${esc(x.saida)} · folga: ${(x.folgas || []).map(i => DSEM[i]).join(', ') || 'nenhuma'} · celular: ${x.device ? 'vinculado' : 'livre (vincula no próximo login)'}</div></div>
     <div class="fact" style="margin:0"><button class="btn g sm" data-ed="${esc(x.id)}">Editar</button>${x.papel !== 'rh' ? `<button class="btn sm" data-edit="${esc(x.id)}">Editar horários</button><button class="btn g sm" data-atest="${esc(x.id)}">Atestado</button><button class="btn g sm" data-dev="${esc(x.id)}">Liberar novo celular</button>` : ''}${x.id !== perfil.id ? `<button class="btn g sm" data-nsen="${esc(x.id)}">Nova senha</button><button class="btn g sm" data-at="${esc(x.id)}">${x.ativo === false ? 'Reativar' : 'Desativar'}</button><button class="btn g sm" style="color:var(--bad)" data-del="${esc(x.id)}">Apagar</button>` : ''}</div></div>`).join('')}</div>
   <p class="note">Esqueceu a senha? Apague o cadastro e crie de novo com outro nome de usuário (ex.: joao.silva2).</p>`;
 }
@@ -1205,7 +1206,7 @@ $('#rEquipe').addEventListener('submit', async e => {
   e.preventDefault(); const m = $('#qMsg'); m.textContent = '';
   const b = e.target.querySelector('.btn'); b.disabled = true;
   const dados = {
-    nome: $('#qNome').value.trim(), salario: +$('#qSal').value || 0, entrada: $('#qE').value, saida: $('#qS').value,
+    nome: $('#qNome').value.trim(), funcao: $('#qFun').value.trim(), salario: +$('#qSal').value || 0, entrada: $('#qE').value, saida: $('#qS').value,
     intervalo: +$('#qI').value || 0, inicio: $('#qIni').value || dstr(new Date()), papel: $('#qPap').value,
     folgas: [...document.querySelectorAll('input[name=fg]:checked')].map(x => +x.value)
   };
