@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797079512";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797079512";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797079523";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797079523";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1143,6 +1143,8 @@ async function novaSenha(uid, prov, passo) {
     await setDoc(doc(db, 'dias', novo + '_' + x.dia), { ...x, uid: novo });
     await deleteDoc(d.ref);
   }
+  const qd = await getDocs(query(collection(db, 'documentos'), where('uid', '==', uid)));
+  for (const d of qd.docs) { const x = d.data(); await setDoc(doc(db, 'documentos', d.id.replace(uid, novo)), { ...x, uid: novo }); await deleteDoc(d.ref); }
   await setDoc(doc(db, 'logins', chave), { email: novoEmail, uid: novo });
   await updateDoc(doc(db, 'users', uid), { apagado: true, ativo: false, device: null, migradoPara: novo });
   return novo;
