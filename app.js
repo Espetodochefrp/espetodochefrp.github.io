@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797086968";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797086968";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797089040";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797089040";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -564,8 +564,7 @@ const vbrl = (u, v) => semSal(u) ? '—' : brl(v);
 
 // ----- planilha: uma pasta por funcionário -----
 let planU = '', planAba = 'horas';
-const n2 = v => (Math.round(Number(v || 0) * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const cent = v => Math.round(Number(v || 0) * 100) / 100;
+const n2 = v => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const sitTxt = r => r.falta ? 'Falta' : r.abono ? 'Abonado' + (r.abono.motivo ? ' – ' + r.abono.motivo : '') : r.status === 'Incompleto' ? 'Sem saída' : r.status || '';
 function valoresDia(u, r) {
   const vh = (Number(u.salario) || 0) / (Number(geral.divisor) || 220);
@@ -955,7 +954,7 @@ function holeriteVia(u, nomeVia) {
     t.atraso ? ['Atrasos', hmin(t.atraso), 0, t.vAtraso] : null,
     t.saiuAntes ? ['Saídas antes do horário', hmin(t.saiuAntes), 0, t.vSaiuAntes] : null,
     t.faltas ? ['Faltas', `${t.faltas} dia${t.faltas === 1 ? '' : 's'}`, 0, t.vFaltas] : null
-  ].filter(Boolean).map(l => [l[0], l[1], cent(l[2]), cent(l[3])]);
+  ].filter(Boolean);
   const venc = linhas.reduce((a, l) => a + l[2], 0), desc = linhas.reduce((a, l) => a + l[3], 0);
   return `<div class="hol">
     <div class="hh"><img src="${new URL('logo.webp', import.meta.url).href}" alt=""><div><b>Espetaria do Chef</b><small>${esc(ENDERECO)}<br>CNPJ: ____________________</small></div>
