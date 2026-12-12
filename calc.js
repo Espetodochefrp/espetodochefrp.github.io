@@ -148,8 +148,45 @@ export function calcMes(u, mes, regs, g, now = Date.now()) {
   t.lanc = lancDoMes(u, mes);
   t.vLancProv = t.lanc.filter(x => LANC_TIPOS[x.k][1] > 0).reduce((a, x) => a + Number(x.v), 0);
   t.vLancDesc = t.lanc.filter(x => LANC_TIPOS[x.k][1] < 0).reduce((a, x) => a + Number(x.v), 0);
-  t.saldo = t.vExtra - t.vDesc - t.vFaltas + t.vLancProv - t.vLancDesc;
+  t.enc = encargos(u, t, mes, g);
+  t.vInss = t.enc?.inss || 0; t.vIrrf = t.enc?.irrf || 0; t.vFgts = t.enc?.fgts || 0;
+  t.saldo = t.vExtra - t.vDesc - t.vFaltas + t.vLancProv - t.vLancDesc - t.vInss - t.vIrrf;
   return { dias, t };
+}
+
+/* ---------- INSS, IRRF e FGTS (tabelas oficiais) ----------
+ * INSS 2026 (Portaria Interministerial MPS/MF nº 13/2026): progressivo, teto R$ 8.475,55.
+ * IRRF 2026 (Lei 15.191/2025 + redução da Lei 15.270/2025). Dependente R$ 189,59; desconto simplificado R$ 607,20.
+ * Para um ano sem tabela cadastrada usa a mais recente (avisa no holerite). */
+export const TABELAS = {
+  2026: {
+    inss: [[1621.00, 0.075], [2902.84, 0.09], [4354.27, 0.12], [8475.55, 0.14]],
+    irrf: [[2428.80, 0, 0], [2826.65, 0.075, 182.16], [3751.05, 0.15, 394.16], [4664.68, 0.225, 675.49], [Infinity, 0.275, 908.73]],
+    dep: 189.59, simplificado: 607.20,
+    reducao: r => r <= 5000 ? Infinity : r <= 7350 ? 978.62 - 0.133145 * r : 0
+  }
+};
+export function tabelaDoAno(ano) { const anos = Object.keys(TABELAS).map(Number).sort((a, b) => a - b); const a = anos.filter(x => x <= ano).pop() || anos[0]; return { ano: a, exato: a === ano, ...TABELAS[a] }; }
+const c2 = v => Math.round((v + 1e-9) * 100) / 100;
+export function calcINSS(base, tb) { let ant = 0, v = 0; for (const [lim, al] of tb.inss) { if (base <= ant) break; v += (Math.min(base, lim) - ant) * al; ant = lim; } return c2(v); }
+export function calcIRRF(rend, inss, deps, tb) {
+  const legais = inss + (deps || 0) * tb.dep, ded = Math.max(legais, tb.simplificado);
+  const base = Math.max(0, rend - ded);
+  const [, al, pd] = tb.irrf.find(([lim]) => base <= lim);
+  const bruto = Math.max(0, c2(base * al - pd));
+  return { base: c2(base), simplificado: ded > legais, bruto, valor: Math.max(0, c2(bruto - Math.max(0, tb.reducao(rend)))) };
+}
+/** encargos do mês sobre o que foi calculado (t) */
+export function encargos(u, t, mes, g) {
+  const sal = Number(u.salario) || 0;
+  if (!sal || g?.encargos === false) return null;
+  const tb = tabelaDoAno(Number(String(mes).slice(0, 4)));
+  const premios = t.lanc.filter(x => x.k === 'premio').reduce((a, x) => a + Number(x.v), 0);
+  const bruto = Math.max(0, sal + t.vExtra + t.vLancProv - t.vFaltas - t.vDesc);
+  const baseInss = Math.max(0, bruto - premios); // prêmio não integra o salário de contribuição (CLT art. 457 §2º)
+  const inss = calcINSS(baseInss, tb);
+  const ir = calcIRRF(bruto, inss, Number(u.dependentes) || 0, tb);
+  return { tb, bruto: c2(bruto), baseInss: c2(baseInss), inss, aliqInss: baseInss ? inss / baseInss : 0, baseIr: ir.base, irSimpl: ir.simplificado, irBruto: ir.bruto, irrf: ir.valor, fgts: c2(baseInss * 0.08) };
 }
 
 /** Distância em metros entre dois pontos */

@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO, EMPRESA } from "./config.js?v=1797111680";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, cargaMin, divisorHoras, LANC_TIPOS, lancChave, lancDoMes, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797111680";
+import { firebaseConfig, DOMINIO, ENDERECO, EMPRESA } from "./config.js?v=1797113147";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, cargaMin, divisorHoras, LANC_TIPOS, lancChave, lancDoMes, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797113147";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -598,10 +598,13 @@ function planValores(u) {
     [`Faltas (${t.faltas} dia${t.faltas === 1 ? '' : 's'})`, '', -r2(t.vFaltas)],
     ['Bônus e prêmios', '', r2(t.vLancProv)],
     ['Descontos de consumo e outros', '', -r2(t.vLancDesc)],
+    ['INSS', t.enc ? (t.enc.aliqInss * 100).toFixed(2).replace('.', ',') + '%' : '', -r2(t.vInss)],
+    ['IRRF (imposto de renda)', '', -r2(t.vIrrf)],
     ['Total de extras e descontos', '', r2(t.saldo)],
-    ['Salário + extras − descontos', '', r2(sal + t.saldo)]
+    ['Valor líquido a receber', '', r2(sal + t.saldo)],
+    ['FGTS do mês (8%, pago pela empresa, não desconta)', '', r2(t.vFgts)]
   ];
-  const sinal = (v, k) => k < 2 || k >= 9 ? n2(v) : (v < 0 ? '− ' : '+ ') + n2(Math.abs(v));
+  const sinal = (v, k) => k < 2 || k >= 11 ? n2(v) : (v < 0 ? '− ' : '+ ') + n2(Math.abs(v));
   const resumo = resumoNum.map((r, k) => [r[0], r[1], sinal(r[2], k)]);
   const diasV = dias.filter(r => !r.futuro && !r.antes).map(r => ({ r, v: valoresDia(u, r) })).filter(x => x.v.e50 || x.v.e100 || x.v.desc || x.v.falta)
     .map(({ r, v }) => [dBr(r.dia), v.e50 ? n2(v.e50) : '', v.e100 ? n2(v.e100) : '', v.desc ? n2(v.desc) : '', v.falta ? n2(v.falta) : '', sitTxt(r)]);
@@ -1020,7 +1023,9 @@ function holeriteVia(u, nomeVia) {
     t.atraso ? ['Atrasos', hmin(t.atraso), 0, t.vAtraso] : null,
     t.saiuAntes ? ['Saídas antes do horário', hmin(t.saiuAntes), 0, t.vSaiuAntes] : null,
     t.faltas ? ['Faltas', `${t.faltas} dia${t.faltas === 1 ? '' : 's'}`, 0, t.vFaltas] : null,
-    ...t.lanc.map(x => { const [nome, s] = LANC_TIPOS[x.k]; return [esc(nome + (x.d ? ' – ' + x.d : '')), '', s > 0 ? Number(x.v) : 0, s < 0 ? Number(x.v) : 0]; })
+    ...t.lanc.map(x => { const [nome, s] = LANC_TIPOS[x.k]; return [esc(nome + (x.d ? ' – ' + x.d : '')), '', s > 0 ? Number(x.v) : 0, s < 0 ? Number(x.v) : 0]; }),
+    t.enc ? ['INSS', (t.enc.aliqInss * 100).toFixed(2).replace('.', ',') + '%', 0, t.enc.inss] : null,
+    t.enc && t.enc.irrf ? ['IRRF (imposto de renda)', '', 0, t.enc.irrf] : null
   ].filter(Boolean);
   const venc = linhas.reduce((a, l) => a + l[2], 0), desc = linhas.reduce((a, l) => a + l[3], 0);
   return `<div class="hol">
@@ -1031,7 +1036,7 @@ function holeriteVia(u, nomeVia) {
     <tbody>${linhas.map(l => `<tr><td>${l[0]}</td><td class="c">${l[1]}</td><td class="n">${rs(l[2])}</td><td class="n">${rs(l[3])}</td></tr>`).join('')}${'<tr><td>&nbsp;</td><td></td><td></td><td></td></tr>'.repeat(Math.max(0, 6 - linhas.length))}</tbody>
     <tfoot><tr><td colspan="2">Totais</td><td class="n">${n2(venc)}</td><td class="n">${n2(desc)}</td></tr>
     <tr class="liq"><td colspan="3">Valor líquido a receber</td><td class="n">R$ ${n2(venc - desc)}</td></tr></tfoot></table>
-    <p class="hobs">Salário base ${n2(sal)} · valor da hora ${n2(t.valorHora)} (salário ÷ ${hmin(cargaMin(geral))}) · pagamento até ${pad(pg.getDate())}/${pad(pg.getMonth() + 1)}/${pg.getFullYear()} (5º dia útil). Não inclui INSS, FGTS, IRRF nem outros descontos legais: confira com o contador.</p>
+    <p class="hobs">Salário base ${n2(sal)} · valor da hora ${n2(t.valorHora)} (salário ÷ ${hmin(cargaMin(geral))}) · pagamento até ${pad(pg.getDate())}/${pad(pg.getMonth() + 1)}/${pg.getFullYear()} (5º dia útil).${t.enc ? ` Base INSS ${n2(t.enc.baseInss)} · Base IRRF ${n2(t.enc.baseIr)}${Number(u.dependentes) ? ` (${u.dependentes} dependente${u.dependentes > 1 ? 's' : ''})` : ''} · <b>FGTS do mês (8%, depositado pela empresa): ${n2(t.enc.fgts)}</b>. Tabelas INSS/IRRF de ${t.enc.tb.ano}${t.enc.tb.exato ? '' : ' (atualizar para ' + mesR.slice(0, 4) + ')'}.` : ' Sem INSS/IRRF calculado.'}</p>
     <p class="hdecl">Declaro ter recebido a importância líquida discriminada neste recibo.</p>
     <div class="hass"><div><i class="sig" data-k="data"></i><span></span>Data: ____/____/________</div><div><i class="sig" data-k="func"></i><span></span>${esc(u.nome)}<br><small>Assinatura do funcionário</small></div></div>
   </div>`;
@@ -1065,10 +1070,10 @@ function desenhaMes() {
   const head = `<div class="printhead"><h2>Espetaria do Chef – Cartão de ponto</h2><p>${esc(nomeMes(mesR))}</p></div><p class="periodo">${periodoTxt()}</p>`;
   if (!selU) {
     const all = calcTodos();
-    const tot = all.reduce((a, x) => (a.e += semSal(x.u) ? 0 : x.t.vExtra + x.t.vLancProv, a.d += semSal(x.u) ? 0 : x.t.vDesc + x.t.vFaltas + x.t.vLancDesc, a), { e: 0, d: 0 });
+    const tot = all.reduce((a, x) => (a.e += semSal(x.u) ? 0 : x.t.vExtra + x.t.vLancProv, a.d += semSal(x.u) ? 0 : x.t.vDesc + x.t.vFaltas + x.t.vLancDesc + x.t.vInss + x.t.vIrrf, a), { e: 0, d: 0 });
     $('#rOut').innerHTML = head + `<div class="kpis"><div class="kpi"><div class="big num">${brl(tot.e)}</div><span>em extras e bônus</span></div><div class="kpi"><div class="big num">${brl(tot.d)}</div><span>em descontos</span></div></div>
     <div class="scroll"><table><thead><tr><th>Funcionário</th><th class="r">Dias</th><th class="r">Faltas</th><th class="r">Atraso</th><th class="r">Extra 50%</th><th class="r">Extra 100%</th><th class="r">Saiu antes</th><th class="r">+ Extras</th><th class="r">− Descontos</th><th class="r">Total</th><th>Pendências</th></tr></thead>
-    <tbody>${all.map(({ u, t }) => `<tr class="click" data-u="${esc(u.id)}"><td>${esc(u.nome)}</td><td class="r">${t.trabalhados}</td><td class="r">${t.faltas}</td><td class="r num">${hmin(t.atraso)}</td><td class="r num">${hmin(t.extra)}</td><td class="r num">${hmin(t.extra100)}</td><td class="r num">${hmin(t.saiuAntes)}</td><td class="r num">${vbrl(u, t.vExtra + t.vLancProv)}</td><td class="r num">${vbrl(u, t.vDesc + t.vFaltas + t.vLancDesc)}</td><td class="r num"><b>${vbrl(u, t.saldo)}</b></td><td>${t.incompletos ? `<span class="pill p-bad">${t.incompletos} sem saída</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    <tbody>${all.map(({ u, t }) => `<tr class="click" data-u="${esc(u.id)}"><td>${esc(u.nome)}</td><td class="r">${t.trabalhados}</td><td class="r">${t.faltas}</td><td class="r num">${hmin(t.atraso)}</td><td class="r num">${hmin(t.extra)}</td><td class="r num">${hmin(t.extra100)}</td><td class="r num">${hmin(t.saiuAntes)}</td><td class="r num">${vbrl(u, t.vExtra + t.vLancProv)}</td><td class="r num">${vbrl(u, t.vDesc + t.vFaltas + t.vLancDesc + t.vInss + t.vIrrf)}</td><td class="r num"><b>${vbrl(u, t.saldo)}</b></td><td>${t.incompletos ? `<span class="pill p-bad">${t.incompletos} sem saída</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
     <p class="note">Toque num funcionário para ver o cartão dia a dia. Atraso e saída antes do horário são descontados; hora extra é o tempo depois do horário de saída. Valor da hora = salário ÷ ${hmin(cargaMin(geral))} (carga horária mensal). Hora extra com 50% a mais; em feriado ou folga trabalhada, 100% a mais. Falta desconta 1/30 do salário. Tolerância de ${geral.tol} min por dia. Sem adicional noturno. "—" = salário não cadastrado (aba Equipe).</p>`;
     return;
   }
@@ -1290,6 +1295,7 @@ function renderEquipe() {
     <div><label for="qS">Horário de saída</label><input id="qS" type="time" required value="${v('saida', '23:30')}"></div>
     <div><label for="qI">Intervalo da janta (minutos)</label><input id="qI" type="number" min="0" max="180" value="${v('intervalo', 60)}"></div>
     <div><label for="qCpf">CPF (opcional, sai no holerite)</label><input id="qCpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" value="${v('cpf')}"></div>
+    <div><label for="qDep">Dependentes para o imposto de renda</label><input id="qDep" type="number" min="0" max="20" inputmode="numeric" value="${v('dependentes', 0)}"></div>
     <div><label for="qAdm">Data de admissão (opcional)</label><input id="qAdm" type="date" value="${v('admissao')}"></div>
     <div><label for="qIni">Início no app (não conta falta antes)</label><input id="qIni" type="date" value="${v('inicio', dstr(new Date()))}"></div>
     <div><label for="qPap">Tipo de acesso</label><select id="qPap"><option value="func">Funcionário (bate o ponto)</option><option value="rh" ${u?.papel === 'rh' ? 'selected' : ''}>RH (administra o app e vê todos)</option></select></div>
@@ -1385,7 +1391,7 @@ $('#rEquipe').addEventListener('submit', async e => {
   const b = e.target.querySelector('.btn'); b.disabled = true;
   const dados = {
     nome: $('#qNome').value.trim(), funcao: $('#qFun').value.trim(), salario: +$('#qSal').value || 0, entrada: $('#qE').value, saida: $('#qS').value,
-    intervalo: +$('#qI').value || 0, inicio: $('#qIni').value || dstr(new Date()), cpf: fmtCpf($('#qCpf').value), admissao: $('#qAdm').value || '', papel: $('#qPap').value,
+    intervalo: +$('#qI').value || 0, inicio: $('#qIni').value || dstr(new Date()), cpf: fmtCpf($('#qCpf').value), admissao: $('#qAdm').value || '', dependentes: Math.max(0, Math.min(20, parseInt($('#qDep').value) || 0)), papel: $('#qPap').value,
     folgas: [...document.querySelectorAll('input[name=fg]:checked')].map(x => +x.value)
   };
   try {
@@ -1416,6 +1422,7 @@ function renderConfig() {
   <div class="fact"><button type="button" class="btn g" id="gAqui">Usar a localização deste celular</button>${g.lat != null ? `<a class="btn g" style="text-decoration:none;display:inline-flex;align-items:center" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${+g.lat},${+g.lng}">Ver no mapa</a>` : ''}</div>
   <div class="grid2"><div><label for="gRaio">Raio permitido (metros)</label><input id="gRaio" type="number" min="20" max="1000" value="${g.raio}"></div>
   <div><label for="gTol">Tolerância por dia (minutos)</label><input id="gTol" type="number" min="0" max="30" value="${g.tol}"></div>
+  <div><label for="gEnc">Calcular INSS e IRRF no holerite</label><select id="gEnc"><option value="1" ${g.encargos !== false ? 'selected' : ''}>Sim (tabelas oficiais)</option><option value="0" ${g.encargos === false ? 'selected' : ''}>Não</option></select></div>
   <div><label for="gCarga">Carga horária mensal (horas:minutos)</label><input id="gCarga" inputmode="numeric" placeholder="160:33" value="${Math.floor(cargaMin(g) / 60)}:${String(cargaMin(g) % 60).padStart(2, '0')}"></div>
 </div>
   <p class="note">Raio de 50 m: dentro do salão o GPS às vezes erra 20 a 40 m; se alguém não conseguir bater, peça para ir perto da porta. Tolerância da CLT: até 10 min por dia. Valor da hora = salário ÷ carga horária mensal.</p>
@@ -1463,7 +1470,7 @@ $('#rConfig').addEventListener('submit', async e => {
   if (!isFinite(lat) || !isFinite(lng)) { m.className = 'msg err'; m.textContent = 'Latitude e longitude inválidas.'; return; }
   const cm = String($('#gCarga').value).trim().match(/^(\d{1,3})(?:[:h,.](\d{1,2}))?$/);
   if (!cm || +cm[1] < 1 || +(cm[2] || 0) > 59) { m.className = 'msg err'; m.textContent = 'Carga horária inválida. Use horas:minutos, ex.: 160:33.'; return; }
-  const g = { lat, lng, cosLat: Math.cos(lat * Math.PI / 180), raio: +$("#gRaio").value || 50, tol: +$('#gTol').value || 0, carga: +cm[1] * 60 + +(cm[2] || 0) };
+  const g = { lat, lng, cosLat: Math.cos(lat * Math.PI / 180), raio: +$("#gRaio").value || 50, tol: +$('#gTol').value || 0, carga: +cm[1] * 60 + +(cm[2] || 0), encargos: $('#gEnc').value !== '0' };
   try { await setDoc(doc(db, 'config', 'geral'), g, { merge: true }); geral = { ...GERAL_PADRAO, ...geral, ...g }; temGeral = true; aviso(''); m.className = 'msg okt'; m.textContent = 'Configurações salvas.'; renderConfig(); }
   catch (err) { m.className = 'msg err'; m.textContent = erroFb(err); }
 });
