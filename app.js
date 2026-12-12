@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797003519";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, calcDia, calcMes, distancia } from "./calc.js?v=1797003519";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797076587";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, calcDia, calcMes, distancia } from "./calc.js?v=1797076587";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -466,43 +466,114 @@ async function carregaMes() {
 const semSal = u => !(Number(u.salario) > 0);
 const vbrl = (u, v) => semSal(u) ? '—' : brl(v);
 
-// ----- planilha: todos os horários do mês -----
-let planU = '';
-function linhasPlan() {
-  const out = [];
-  for (const u of funcs()) {
-    if (planU && u.id !== planU) continue;
-    const { dias } = calcMes(u, mesR, regsMes[u.id] || {}, geral);
-    for (const r of dias) if (!r.futuro && !r.antes && (TIPOS.some(t => r.M?.[t]) || r.falta || r.abono)) out.push({ u, r });
-  }
-  return out.sort((a, b) => a.r.dia.localeCompare(b.r.dia) || a.u.nome.localeCompare(b.u.nome));
+// ----- planilha: uma pasta por funcionário -----
+let planU = '', planAba = 'horas';
+const n2 = v => Number(v || 0).toFixed(2).replace('.', ',');
+const sitTxt = r => r.falta ? 'Falta' : r.abono ? 'Abonado' + (r.abono.motivo ? ' – ' + r.abono.motivo : '') : r.status === 'Incompleto' ? 'Sem saída' : r.status || '';
+function valoresDia(u, r) {
+  const vh = (Number(u.salario) || 0) / (Number(geral.divisor) || 220);
+  return {
+    e50: (r.extra || 0) / 60 * vh * (1 + Number(geral.pct ?? 50) / 100),
+    e100: (r.extra100 || 0) / 60 * vh * (1 + Number(geral.pctFeriado ?? 100) / 100),
+    desc: ((r.atraso || 0) + (r.saiuAntes || 0)) / 60 * vh,
+    falta: r.falta ? (Number(u.salario) || 0) / 30 : 0
+  };
+}
+// linhas das duas planilhas (usadas na tela e no Excel)
+function planHoras(u) {
+  const { dias, t } = calcMes(u, mesR, regsMes[u.id] || {}, geral);
+  const rows = dias.filter(r => !r.futuro && !r.antes).map(r => [dBr(r.dia), ...TIPOS.map(tp => hm(r.M?.[tp])), r.trab ? hmin(r.trab) : '', r.atraso ? hmin(r.atraso) : '', r.saiuAntes ? hmin(r.saiuAntes) : '', r.extra ? hmin(r.extra) : '', r.extra100 ? hmin(r.extra100) : '', sitTxt(r) + (r.ajuste ? ' (ajustado)' : '')]);
+  return { cab: ['Dia', 'Entrada', 'Saída janta', 'Volta janta', 'Saída', 'Trabalhado', 'Atraso', 'Saiu antes', 'Extra 50%', 'Extra 100%', 'Situação'], rows, tot: ['Total', '', '', '', '', hmin(t.trab), hmin(t.atraso), hmin(t.saiuAntes), hmin(t.extra), hmin(t.extra100), `${t.faltas} falta(s) · ${t.trabalhados} dias trabalhados`], dias, t };
+}
+function planValores(u) {
+  const { dias, t } = calcMes(u, mesR, regsMes[u.id] || {}, geral);
+  const sal = Number(u.salario) || 0;
+  const r2 = v => Math.round(v * 100) / 100;
+  // [item, horas, valor numérico com sinal]
+  const resumoNum = [
+    ['Salário mensal', '', r2(sal)],
+    ['Valor da hora (salário ÷ 220)', '', r2(t.valorHora)],
+    ['Horas extras 50%', hmin(t.extra), r2(t.vExtra50)],
+    ['Horas extras 100% (feriado/folga)', hmin(t.extra100), r2(t.vExtra100)],
+    ['Atrasos', hmin(t.atraso), -r2(t.vAtraso)],
+    ['Saídas antes do horário', hmin(t.saiuAntes), -r2(t.vSaiuAntes)],
+    [`Faltas (${t.faltas} dia${t.faltas === 1 ? '' : 's'})`, '', -r2(t.vFaltas)],
+    ['Total de extras e descontos', '', r2(t.saldo)],
+    ['Salário + extras − descontos', '', r2(sal + t.saldo)]
+  ];
+  const sinal = (v, k) => k < 2 || k >= 7 ? n2(v) : (v < 0 ? '− ' : '+ ') + n2(Math.abs(v));
+  const resumo = resumoNum.map((r, k) => [r[0], r[1], sinal(r[2], k)]);
+  const diasV = dias.filter(r => !r.futuro && !r.antes).map(r => ({ r, v: valoresDia(u, r) })).filter(x => x.v.e50 || x.v.e100 || x.v.desc || x.v.falta)
+    .map(({ r, v }) => [dBr(r.dia), v.e50 ? n2(v.e50) : '', v.e100 ? n2(v.e100) : '', v.desc ? n2(v.desc) : '', v.falta ? n2(v.falta) : '', sitTxt(r)]);
+  const diasNum = dias.filter(r => !r.futuro && !r.antes).map(r => ({ r, v: valoresDia(u, r) })).filter(x => x.v.e50 || x.v.e100 || x.v.desc || x.v.falta)
+    .map(({ r, v }) => [dBr(r.dia), r2(v.e50) || '', r2(v.e100) || '', r2(v.desc) || '', r2(v.falta) || '', sitTxt(r)]);
+  return { resumo, resumoNum, diasNum, cabDias: ['Dia', 'Extra 50% (R$)', 'Extra 100% (R$)', 'Desconto atraso/saída (R$)', 'Desconto falta (R$)', 'Situação'], diasV, t, sal };
 }
 async function renderPlan() {
-  $('#rPlan').innerHTML = `<div class="bar"><div><label for="pM">Mês</label><input type="month" id="pM" value="${mesR}"></div>
-    <div><label for="pU">Funcionário</label><select id="pU"><option value="">Todos</option>${funcs().map(u => `<option value="${esc(u.id)}" ${u.id === planU ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div></div>
-    <div class="fact" style="margin:0 0 14px"><button class="btn sm" id="pCsv">Baixar para Excel</button><button class="btn g sm" id="pPrint">Imprimir / PDF</button></div>
+  $('#rPlan').innerHTML = `<div class="bar"><div><label for="pM">Mês</label><input type="month" id="pM" value="${mesR}"></div></div>
+    <div class="fact" style="margin:0 0 14px"><button class="btn sm" id="pXlsAll">Baixar Excel de todos (uma aba por funcionário)</button></div>
     <div id="pOut"><p class="mut">Carregando…</p></div>`;
   $('#pM').addEventListener('change', e => { mesR = e.target.value || mesAtual(); renderPlan(); });
-  $('#pU').addEventListener('change', e => { planU = e.target.value; desenhaPlan(); });
-  $('#pPrint').addEventListener('click', () => window.print());
-  $('#pCsv').addEventListener('click', () => {
-    const l = [['Dia', 'Funcionário', 'Entrada', 'Saída janta', 'Volta janta', 'Saída', 'Trabalhado', 'Atraso', 'Extra 50%', 'Extra 100%', 'Saiu antes', 'Situação', 'Feriado']];
-    for (const { u, r } of linhasPlan()) l.push([r.dia.split('-').reverse().join('/'), u.nome, ...TIPOS.map(t => hm(r.M?.[t])), hmin(r.trab || 0), hmin(r.atraso || 0), hmin(r.extra || 0), hmin(r.extra100 || 0), hmin(r.saiuAntes || 0), r.status + (r.ajuste ? ' (ajustado)' : ''), r.feriado || '']);
-    baixa(l, `planilha_ponto_${mesR}.csv`);
-  });
+  $('#pXlsAll').addEventListener('click', () => baixaExcel(funcs().filter(u => u.ativo !== false || (regsMes[u.id] && Object.keys(regsMes[u.id]).length)), `ponto_${mesR}_todos.xlsx`));
   try { await carregaMes(); desenhaPlan(); } catch (err) { $('#pOut').innerHTML = `<p class="msg err">${esc(erroFb(err))}</p>`; }
 }
 function desenhaPlan() {
-  const L = linhasPlan();
-  const tot = L.reduce((a, { r }) => (a.trab += r.trab || 0, a.at += r.atraso || 0, a.e += r.extra || 0, a.e2 += r.extra100 || 0, a.d += r.saiuAntes || 0, a), { trab: 0, at: 0, e: 0, e2: 0, d: 0 });
-  const st = r => r.falta ? '<span class="pill p-bad">Falta</span>' : r.status === 'Incompleto' ? '<span class="pill p-bad">Sem saída</span>' : `<span class="pill p-off">${esc(r.status)}</span>`;
-  $('#pOut').innerHTML = `<div class="printhead"><h2>Espetaria do Chef – Registro de ponto</h2><p>${esc(nomeMes(mesR))}</p></div>
-  <div class="scroll"><table class="plan"><thead><tr><th>Dia</th><th>Funcionário</th><th>Entrada</th><th>Saída janta</th><th>Volta janta</th><th>Saída</th><th class="r">Trabalhado</th><th class="r">Atraso</th><th class="r">Extra 50%</th><th class="r">Extra 100%</th><th class="r">Saiu antes</th><th>Situação</th><th></th></tr></thead>
-  <tbody>${L.map(({ u, r }) => `<tr class="click ${r.falta ? 'falta' : ''}" data-pu="${esc(u.id)}" data-pd="${r.dia}"><td class="num">${dBr(r.dia)}${r.feriado ? ' <span class="pill p-int">feriado</span>' : ''}</td><td>${esc(u.nome)}</td>${TIPOS.map(t => `<td class="num">${hm(r.M?.[t])}</td>`).join('')}<td class="r num">${r.trab ? hmin(r.trab) : ''}</td><td class="r num">${r.atraso ? hmin(r.atraso) : ''}</td><td class="r num">${r.extra ? hmin(r.extra) : ''}</td><td class="r num">${r.extra100 ? hmin(r.extra100) : ''}</td><td class="r num">${r.saiuAntes ? hmin(r.saiuAntes) : ''}</td><td>${st(r)}${r.ajuste ? ' <span class="pill p-int">ajustado</span>' : ''}</td><td><button class="btn g sm">Editar</button></td></tr>`).join('') || '<tr><td colspan="13" class="mut">Nenhum ponto registrado neste mês.</td></tr>'}</tbody>
-  ${L.length ? `<tfoot><tr><td colspan="6">Total</td><td class="r num">${hmin(tot.trab)}</td><td class="r num">${hmin(tot.at)}</td><td class="r num">${hmin(tot.e)}</td><td class="r num">${hmin(tot.e2)}</td><td class="r num">${hmin(tot.d)}</td><td></td><td></td></tr></tfoot>` : ''}</table></div>
-  <p class="note">Toque numa linha para corrigir os horários. Os valores em reais estão na aba Mês.</p>`;
+  const lista = funcs().filter(u => u.ativo !== false || (regsMes[u.id] && Object.keys(regsMes[u.id]).length));
+  const u = planU && lista.find(x => x.id === planU);
+  if (!u) {
+    planU = '';
+    $('#pOut').innerHTML = lista.length ? `<p class="mut" style="margin:0 0 10px">Toque na pasta do funcionário para ver as planilhas de horários e de valores de ${esc(nomeMes(mesR))}.</p>
+    <div class="pastas">${lista.map(x => { const { t } = calcMes(x, mesR, regsMes[x.id] || {}, geral); return `<button class="pasta" data-pasta="${esc(x.id)}"><span class="ico"></span><b>${esc(x.nome)}</b><small>${t.trabalhados} dias · ${t.faltas} falta${t.faltas === 1 ? '' : 's'} · extra ${hmin(t.extra + t.extra100)}</small><small class="vl">${semSal(x) ? 'sem salário cadastrado' : 'Total ' + brl((Number(x.salario) || 0) + t.saldo)}</small></button>`; }).join('')}</div>` : '<div class="card mut">Nenhum funcionário cadastrado.</div>';
+    return;
+  }
+  const H = planHoras(u), V = planValores(u);
+  const tab = (cab, rows, tot, cls = '') => `<div class="scroll"><table class="plan ${cls}"><thead><tr>${cab.map((c, k) => `<th class="${k ? 'r' : ''}">${c}</th>`).join('')}</tr></thead><tbody>${rows.map(r => r.html || `<tr>${r.map((c, k) => `<td class="${k ? 'r num' : 'num'}">${esc(c)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cab.length}" class="mut">Nada neste mês.</td></tr>`}</tbody>${tot ? `<tfoot><tr>${tot.map((c, k) => `<td class="${k ? 'r num' : ''}">${esc(c)}</td>`).join('')}</tr></tfoot>` : ''}</table></div>`;
+  const horasRows = H.dias.filter(r => !r.futuro && !r.antes).map(r => ({ html: `<tr class="click ${r.falta ? 'falta' : ''}" data-pu="${esc(u.id)}" data-pd="${r.dia}"><td class="num">${dBr(r.dia)}${r.feriado ? ' <span class="pill p-int">feriado</span>' : ''}</td>${TIPOS.map(tp => `<td class="r num">${hm(r.M?.[tp])}</td>`).join('')}<td class="r num">${r.trab ? hmin(r.trab) : ''}</td><td class="r num">${r.atraso ? hmin(r.atraso) : ''}</td><td class="r num">${r.saiuAntes ? hmin(r.saiuAntes) : ''}</td><td class="r num">${r.extra ? hmin(r.extra) : ''}</td><td class="r num">${r.extra100 ? hmin(r.extra100) : ''}</td><td class="r">${esc(sitTxt(r))}${r.ajuste ? ' <span class="pill p-int">ajustado</span>' : ''}</td><td><button class="btn g sm">Editar</button></td></tr>` }));
+  $('#pOut').innerHTML = `<button class="link inl" id="pVolta" style="font-size:16px;padding:6px 0">← Todas as pastas</button>
+  <h3 style="margin:6px 0 2px">📁 ${esc(u.nome)}</h3><p class="mut" style="margin:0 0 10px">${esc(nomeMes(mesR))} · horário ${esc(u.entrada)}–${esc(u.saida)}</p>
+  <div class="subtabs"><button data-pa="horas" class="${planAba === 'horas' ? 'on' : ''}">Planilha de horários</button><button data-pa="valores" class="${planAba === 'valores' ? 'on' : ''}">Planilha de valores</button></div>
+  <div class="fact" style="margin:10px 0 12px"><button class="btn sm" id="pXlsUm">Baixar Excel deste funcionário</button><button class="btn g sm" id="pEsp">Espelho para assinar (PDF)</button></div>
+  ${planAba === 'horas' ? tab([...H.cab, ''], horasRows, [...H.tot, '']) + '<p class="note">Toque em Editar para corrigir um horário.</p>'
+    : (semSal(u) ? '<div class="card mut" style="margin-bottom:12px">Cadastre o salário deste funcionário na aba Equipe para calcular os valores.</div>' : '') +
+      tab(['Item', 'Horas', 'Valor (R$)'], V.resumo.map((r, k) => k >= V.resumo.length - 2 ? { html: `<tr class="tot"><td>${esc(r[0])}</td><td class="r num">${esc(r[1])}</td><td class="r num"><b>${esc(r[2])}</b></td></tr>` } : r), null, 'valores') +
+      '<h3 style="margin:16px 0 6px;font-size:16px">Dia a dia</h3>' + tab(V.cabDias, V.diasV, null) +
+      '<p class="note">Valor estimado para conferência do contador. Hora extra +50%; feriado e folga trabalhada +100%; falta = 1/30 do salário. Sem adicional noturno.</p>'}`;
 }
-$('#rPlan').addEventListener('click', e => { const tr = e.target.closest('tr[data-pu]'); if (tr) abreAjuste(tr.dataset.pu, tr.dataset.pd); });
+$('#rPlan').addEventListener('click', e => {
+  const pa = e.target.closest('[data-pasta]'); if (pa) { planU = pa.dataset.pasta; planAba = 'horas'; desenhaPlan(); scrollTo({ top: 0 }); return; }
+  if (e.target.id === 'pVolta') { planU = ''; desenhaPlan(); return; }
+  const sb = e.target.closest('[data-pa]'); if (sb) { planAba = sb.dataset.pa; desenhaPlan(); return; }
+  if (e.target.id === 'pXlsUm') { const u = equipe.find(x => x.id === planU); baixaExcel([u], `ponto_${mesR}_${u.nome.replace(/\s+/g, '_')}.xlsx`); return; }
+  if (e.target.id === 'pEsp') { imprimeEspelho(equipe.filter(x => x.id === planU)); return; }
+  const tr = e.target.closest('tr[data-pu]'); if (tr) abreAjuste(tr.dataset.pu, tr.dataset.pd);
+});
+// Excel de verdade (.xlsx), carregando a biblioteca só quando precisa
+let xlsxLib = null;
+const nomeCurto = n => { const p = n.trim().split(/\s+/); return p.length > 1 ? p[0] + ' ' + p[p.length - 1] : p[0]; };
+function carregaXlsx() {
+  if (xlsxLib) return xlsxLib;
+  xlsxLib = new Promise((ok, falha) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload = () => ok(window.XLSX); sc.onerror = () => { xlsxLib = null; falha(new Error('xlsx')); }; document.head.appendChild(sc); });
+  return xlsxLib;
+}
+async function baixaExcel(lista, nome) {
+  if (!lista.length) { aviso('Nenhum funcionário para baixar.'); return; }
+  aviso('Preparando o Excel…');
+  let X; try { X = await carregaXlsx(); } catch (e) { aviso('Não deu para gerar o Excel agora. Confira a internet e tente de novo.'); return; }
+  const wb = X.utils.book_new(), usados = new Set();
+  const nomeAba = (base, suf) => { let b = (base.replace(/[\[\]:*?\/\\]/g, '').slice(0, 31 - suf.length - 1) + ' ' + suf).trim(), k = 2; while (usados.has(b)) b = b.slice(0, 28) + ' ' + k++; usados.add(b); return b; };
+  for (const u of lista) {
+    const H = planHoras(u), V = planValores(u);
+    const titulo = [`Espetaria do Chef – ${u.nome} – ${nomeMes(mesR)}`];
+    const s1 = X.utils.aoa_to_sheet([titulo, [], H.cab, ...H.rows, H.tot]);
+    s1['!cols'] = [{ wch: 11 }, ...Array(9).fill({ wch: 11 }), { wch: 30 }];
+    X.utils.book_append_sheet(wb, s1, nomeAba(nomeCurto(u.nome), 'Horas'));
+    const s2 = X.utils.aoa_to_sheet([titulo, [], ['Item', 'Horas', 'Valor (R$)'], ...V.resumoNum, [], ['Dia a dia'], V.cabDias, ...V.diasNum]);
+    for (const k of Object.keys(s2)) if (k[0] !== '!' && typeof s2[k].v === 'number') s2[k].z = '#,##0.00';
+    s2['!cols'] = [{ wch: 34 }, { wch: 12 }, { wch: 16 }, { wch: 22 }, { wch: 18 }, { wch: 28 }];
+    X.utils.book_append_sheet(wb, s2, nomeAba(nomeCurto(u.nome), 'Valores'));
+  }
+  X.writeFile(wb, nome); aviso('');
+}
 function baixa(linhas, nome) {
   const q = v => '"' + String(v).replace(/"/g, '""') + '"';
   const csv = '\ufeff' + linhas.map(l => l.map(q).join(';')).join('\r\n');

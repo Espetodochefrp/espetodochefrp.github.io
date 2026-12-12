@@ -127,3 +127,15 @@ table.plan td,table.plan th{white-space:nowrap}
   .esp .data{margin-top:14px;font-size:9pt}
 }
 .msg.aviso-fixo{background:#3a1d1d;border:1px solid var(--bad);border-radius:12px;padding:10px 12px;color:#ffd3cc}
+
+/* pastas da planilha */
+.pastas{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.pasta{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;color:var(--ink);min-height:120px}
+.pasta:hover{border-color:var(--gold)}
+.pasta .ico{width:38px;height:28px;border-radius:4px 8px 6px 6px;background:var(--gold);position:relative;margin-bottom:4px}
+.pasta .ico::before{content:'';position:absolute;left:0;top:-6px;width:16px;height:8px;border-radius:4px 4px 0 0;background:var(--gold)}
+.pasta b{font-size:16px;line-height:1.2}.pasta small{color:var(--mut);font-size:13px}.pasta .vl{color:var(--cream);font-weight:600}
+.subtabs{display:flex;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px}
+.subtabs button{flex:1;background:none;border:0;border-radius:10px;padding:10px;font-weight:700;color:var(--mut);min-height:44px}
+.subtabs button.on{background:var(--gold);color:#fff}
+table.valores tr.tot td{border-top:2px solid var(--line);font-weight:700}
