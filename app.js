@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797099206";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, cargaMin, divisorHoras, LANC_TIPOS, lancChave, lancDoMes, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797099206";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797099537";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, cargaMin, divisorHoras, LANC_TIPOS, lancChave, lancDoMes, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797099537";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -695,8 +695,7 @@ async function abreDocRH(d, botao) {
   if (!d.assinFunc && !d.assinRH) {
     const txt = botao?.textContent; if (botao) { botao.disabled = true; botao.textContent = 'Abrindo…'; }
     try { const r = await htmlAtual(d.uid, d.mes, d.tipo); if (r?.t?.incompletos) d = { ...d, _inc: r.t.incompletos }; if (r && (r.html !== d.html || r.u.nome !== d.nome)) { await updateDoc(doc(db, 'documentos', d.id), { html: r.html, nome: r.u.nome, atualizado: serverTimestamp() }); d = { ...d, html: r.html, nome: r.u.nome }; } }
-    // (d._inc é mantido acima)
-    catch (err) { }
+    catch (err) { d = { ...d, _erro: 'Não consegui atualizar este documento agora (' + erroFb(err) + '). Toque em "Atualizar com os horários atuais".' }; }
     finally { if (botao) { botao.disabled = false; botao.textContent = txt; } }
   }
   abreDoc(d, 'rh');
@@ -836,6 +835,8 @@ function abreDoc(d, modo) {
   $('#sheet').innerHTML = `<h3>${TIPO_DOC[d.tipo]} · ${esc(nomeMes(d.mes))}</h3><p style="margin:4px 0 10px">${statusDoc(d)}${d.assinRH ? ' <span class="pill p-on">Empregador assinou</span>' : ''}</p>
   ${modo === 'rh' && rasc ? '<p class="msg" style="background:#2a2a3d;border-radius:10px;padding:8px 10px;margin:0 0 8px">Rascunho: só o RH está vendo. Confira e toque em <b>Enviar para assinatura</b>.</p>' : ''}
   ${assinadoAviso}
+  ${modo === 'rh' && d._erro ? `<p class="msg err" style="margin:0 0 8px">${esc(d._erro)}</p>` : ''}
+  ${modo === 'rh' && !d.assinFunc ? (() => { const uu = equipe.find(x => x.id === d.uid); return uu ? `<div class="funbox"><label for="docFun">Função / cargo de ${esc(uu.nome.split(' ')[0])}</label><div class="fact" style="margin:4px 0 0;flex-wrap:nowrap"><input id="docFun" list="qFunL2" maxlength="60" value="${esc(uu.funcao || '')}" placeholder="ex.: Garçonete" style="flex:1"><button class="btn sm" id="docFunOk" type="button">Salvar</button></div>${uu.funcao ? '' : '<small style="color:#ffb020">Sem função cadastrada: no documento aparece “—”.</small>'}<datalist id="qFunL2"><option value="Garçom"><option value="Garçonete"><option value="Auxiliar de cozinha"><option value="Cozinheiro(a)"><option value="Churrasqueiro"><option value="Caixa"><option value="Atendente"><option value="Auxiliar de limpeza"><option value="Gerente"></datalist></div>` : ''; })() : ''}
   ${modo === 'rh' && d._inc && !d.assinFunc ? `<p class="confp-av" style="font-size:15px">⚠️ ${d._inc} dia${d._inc > 1 ? 's' : ''} com ponto incompleto (faltou bater alguma marcação). Esses dias contam só as horas registradas. Corrija na Planilha → Horários antes de enviar.</p>` : ''}
   <div class="papelbox"><div class="papelwrap"><div class="papel">${html}</div></div></div>
   ${podeFunc ? `<p class="mut" style="margin:12px 0 6px">Confira tudo. Se estiver certo, assine abaixo. Se algo estiver errado, não assine e fale com o RH.</p><div id="padBox"></div>
@@ -856,6 +857,17 @@ async function recarregaDoc(id) { const s2 = await getDoc(doc(db, 'documentos', 
 function atualizaListasRH() { if (tabR === 'docs') renderDocs(); else if (tabR === 'plan' && planU) { const u = equipe.find(x => x.id === planU); if (u && $('#pDocs')) pastaDocs(u); } }
 document.addEventListener('click', async e => {
   const id = e.target.id;
+  if (id === 'docFunOk' && docAberto) {
+    const d = docAberto, f = $('#docFun').value.trim(), b = e.target; b.disabled = true; b.textContent = 'Salvando…';
+    try {
+      await updateDoc(doc(db, 'users', d.uid), { funcao: f });
+      const uu = equipe.find(x => x.id === d.uid); if (uu) uu.funcao = f;
+      await atualizaDocsDe({ ...uu, funcao: f, id: d.uid });
+      const novo = await recarregaDoc(d.id); abreDoc(novo || d, 'rh');
+      const mm = $('#docMsg'); mm.className = 'msg okt'; mm.textContent = 'Função salva e documento atualizado.';
+    } catch (err) { b.disabled = false; b.textContent = 'Salvar'; $('#docMsg').className = 'msg err'; $('#docMsg').textContent = erroFb(err); }
+    return;
+  }
   if (['docEnvia', 'docEstorna', 'docExclui', 'docAtualiza'].includes(id) && docAberto) {
     const d = docAberto, ref = doc(db, 'documentos', d.id), m = $('#docMsg');
     if (id === 'docEstorna' && d.assinFunc) return;

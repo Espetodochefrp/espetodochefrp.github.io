@@ -245,3 +245,5 @@ body.navtabs .tabs{display:flex}
 .ditem.sair{margin-top:18px;color:var(--mut)}
 body.semscroll{overflow:hidden}
 @media print{.menubar,.drawer{display:none!important}}
+
+.funbox{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 10px}.funbox label{font-size:14px;color:var(--mut)}.funbox small{display:block;margin-top:6px}
