@@ -223,3 +223,25 @@ canvas.pad{display:block;width:100%;height:170px;background:#fff;border-radius:1
 .confp-av{background:#3a2a10;border:1px solid #ffb02066;color:#ffe2a8;border-radius:12px;padding:12px 14px;margin:0 0 10px;font-size:17px;line-height:1.35}
 
 .doisbt{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 10px}.doisbt .btn{min-height:58px;font-size:17px;width:100%}
+
+/* menu lateral */
+.tabs{display:none}
+body.navtabs .tabs{display:flex}
+.menubar{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;margin:0 0 16px;padding:8px 16px 8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 17px Archivo;text-align:left;cursor:pointer}
+.menubar .hamb{display:inline-flex;flex-direction:column;justify-content:center;gap:4px;width:40px;height:40px;border-radius:50%;background:var(--card2);align-items:center;flex:none}
+.menubar .hamb i{display:block;width:18px;height:2px;border-radius:2px;background:var(--gold)}
+.menubar .mbico{font-size:22px}.menubar b{flex:1;font-weight:700}.menubar small{color:var(--mut);font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+.drawer{position:fixed;inset:0;z-index:60;background:#0008;opacity:0;pointer-events:none;transition:opacity .2s}
+.drawer.aberto{opacity:1;pointer-events:auto}
+.dpanel{position:absolute;top:0;left:0;bottom:0;width:min(84vw,340px);background:#0c1626;border-right:1px solid var(--line);padding:calc(18px + env(safe-area-inset-top)) 14px 24px;overflow-y:auto;transform:translateX(-100%);transition:transform .22s ease}
+.drawer.aberto .dpanel{transform:none}
+.dhead{display:flex;align-items:center;gap:12px;padding:0 4px 16px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.dhead img{width:56px;height:56px;border-radius:14px;object-fit:cover;background:#fff}
+.dhead b{display:block;font:21px "Archivo Black";color:var(--cream)}.dhead small{display:block;color:var(--gold);font-size:12px;letter-spacing:.18em;text-transform:uppercase;margin-top:3px}
+.dsec{margin:0 0 10px 6px;color:#7f9cc0;font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase}
+.ditem{display:flex;align-items:center;gap:14px;width:100%;min-height:58px;margin-bottom:10px;padding:7px 16px 7px 8px;border-radius:999px;border:1px solid var(--line);background:#16243a;color:var(--ink);font:600 17px Archivo;text-align:left;cursor:pointer}
+.ditem .dico{width:44px;height:44px;border-radius:50%;background:#24344d;display:inline-flex;align-items:center;justify-content:center;font-size:22px;flex:none}
+.ditem.on{border-color:var(--gold);background:#2a2030}.ditem.on span:last-child{color:var(--gold)}
+.ditem.sair{margin-top:18px;color:var(--mut)}
+body.semscroll{overflow:hidden}
+@media print{.menubar,.drawer{display:none!important}}

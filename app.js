@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797086476";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797086476";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797086968";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797086968";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -111,6 +111,30 @@ function tick() {
 tick(); setInterval(tick, 1000);
 
 function mostra(id) { for (const v of ['vLogin', 'vSetup', 'vPedeSenha', 'vPedido', 'vAguarda', 'vNova', 'vFunc', 'vRH']) $('#' + v).classList.toggle('hide', v !== id); }
+// Menu lateral (gaveta) no lugar da barra de abas
+const ICONES = { tabsR: { hoje: '🕒', mes: '📊', plan: '📁', docs: '🗂️', equipe: '👥', config: '⚙️' }, tabsF: { bater: '⏰', meu: '📋', docs: '📄', conta: '🔑' } };
+function menuLateral(nav, titulo) {
+  const ico = ICONES[nav.id] || {};
+  const bar = document.createElement('button'); bar.type = 'button'; bar.className = 'menubar';
+  bar.innerHTML = '<span class="hamb" aria-hidden="true"><i></i><i></i><i></i></span><span class="mbico"></span><b></b><small>Menu</small>';
+  nav.before(bar);
+  const atual = () => { const on = nav.querySelector('button.on') || nav.querySelector('button'); if (!on) return; bar.querySelector('.mbico').textContent = ico[on.dataset.t] || ''; bar.querySelector('b').textContent = on.textContent; };
+  atual(); new MutationObserver(atual).observe(nav, { subtree: true, attributes: true, childList: true, characterData: true });
+  bar.addEventListener('click', () => {
+    let dr = $('#drawer'); if (!dr) { dr = document.createElement('div'); dr.id = 'drawer'; dr.className = 'drawer'; document.body.appendChild(dr); }
+    const logo = $('.top img')?.src || '';
+    dr.innerHTML = `<div class="dpanel" role="dialog" aria-label="Menu"><div class="dhead"><img src="${esc(logo)}" alt=""><div><b>Espetaria do Chef</b><small>${esc(titulo)}</small></div></div>
+      <p class="dsec">Menu</p>${[...nav.querySelectorAll('button')].map(b => `<button type="button" class="ditem ${b.classList.contains('on') ? 'on' : ''}" data-ir="${esc(b.dataset.t)}"><span class="dico">${ico[b.dataset.t] || '•'}</span><span>${esc(b.textContent)}</span></button>`).join('')}
+      <button type="button" class="ditem sair" data-ir="__sair"><span class="dico">🚪</span><span>Sair</span></button></div>`;
+    dr.classList.add('aberto'); document.body.classList.add('semscroll');
+    const fecha = () => { dr.classList.remove('aberto'); document.body.classList.remove('semscroll'); };
+    dr.onclick = e => {
+      const it = e.target.closest('[data-ir]');
+      if (it) { fecha(); if (it.dataset.ir === '__sair') $('#bSair').click(); else { nav.querySelector(`[data-t="${it.dataset.ir}"]`).click(); scrollTo({ top: 0 }); } return; }
+      if (!e.target.closest('.dpanel')) fecha();
+    };
+  });
+}
 function tabs(nav, map, cb) {
   nav.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -227,6 +251,7 @@ onAuthStateChanged(auth, async user => {
 
 // ================= FUNCIONÁRIO =================
 let aberto = null, local = null, watchId = null, meusPedidos = [];
+menuLateral($('#tabsF'), 'Cartão de ponto');
 tabs($('#tabsF'), { bater: '#fBater', meu: '#fMeu', docs: '#fDocs', conta: '#fConta' }, t => { if (t === 'meu') meuCartao(); if (t === 'docs') meusDocs(); if (t === 'conta') minhaConta(); });
 
 async function iniciaFunc() {
@@ -449,6 +474,7 @@ function tabelaDias(dias, rh) {
 
 // ================= RH =================
 let equipe = [], tabR = 'hoje', hojeRegs = [], pedidos = [], senhaPeds = [];
+menuLateral($('#tabsR'), 'Painel do RH');
 tabs($('#tabsR'), { hoje: '#rHoje', mes: '#rMes', plan: '#rPlan', docs: '#rDocs', equipe: '#rEquipe', config: '#rConfig' }, t => { tabR = t; renderRH(); });
 
 function iniciaRH() {
