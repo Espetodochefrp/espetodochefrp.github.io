@@ -12,7 +12,14 @@ export const hm = d => d ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : '';
 export const hmin = min => { const s = min < 0 ? '-' : ''; min = Math.abs(Math.round(min)); return s + Math.floor(min / 60) + 'h' + pad(min % 60); };
 export const brl = v => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-export const GERAL_PADRAO = { raio: 50, tol: 10, divisor: 220, pct: 50, pctFeriado: 100 };
+export const GERAL_PADRAO = { raio: 50, tol: 10, carga: 9633, pct: 50, pctFeriado: 100 };
+/** carga horária mensal em minutos (padrão 160h33) -> divisor em horas para o valor da hora */
+export const cargaMin = g => Number(g?.carga) > 0 ? Number(g.carga) : 9633;
+export const divisorHoras = g => cargaMin(g) / 60;
+/** bônus, prêmios e descontos lançados pelo RH no mês: u.lanc['m202612'] = [{ k, d, v }] */
+export const LANC_TIPOS = { premio: ['Prêmio', 1], bonus: ['Bônus', 1], outroprov: ['Outro acréscimo', 1], consumo: ['Desconto de consumo', -1], outrodesc: ['Outro desconto', -1] };
+export const lancChave = mes => 'm' + String(mes).replace('-', '');
+export const lancDoMes = (u, mes) => (u?.lanc?.[lancChave(mes)] || []).filter(x => LANC_TIPOS[x.k] && Number(x.v) > 0);
 
 // Feriados nacionais (o RH pode incluir os municipais e estaduais em Ajustes)
 export const FERIADOS_NACIONAIS = [
@@ -119,7 +126,7 @@ export function calcMes(u, mes, regs, g, now = Date.now()) {
     dias.push(calcDia(u, dia, regs[dia], g, now));
   }
   const sal = Number(u.salario) || 0;
-  const vh = sal / (Number(g.divisor) || 220);
+  const vh = sal / divisorHoras(g);
   const t = { trabalhados: 0, faltas: 0, atraso: 0, saiuAntes: 0, extra: 0, extra100: 0, desc: 0, trab: 0, incompletos: 0, abonos: 0 };
   for (const r of dias) {
     if (r.futuro || r.antes) continue;
@@ -138,7 +145,10 @@ export function calcMes(u, mes, regs, g, now = Date.now()) {
   t.vSaiuAntes = t.saiuAntes / 60 * vh;
   t.vDesc = t.vAtraso + t.vSaiuAntes;
   t.vFaltas = t.faltas * sal / 30;
-  t.saldo = t.vExtra - t.vDesc - t.vFaltas;
+  t.lanc = lancDoMes(u, mes);
+  t.vLancProv = t.lanc.filter(x => LANC_TIPOS[x.k][1] > 0).reduce((a, x) => a + Number(x.v), 0);
+  t.vLancDesc = t.lanc.filter(x => LANC_TIPOS[x.k][1] < 0).reduce((a, x) => a + Number(x.v), 0);
+  t.saldo = t.vExtra - t.vDesc - t.vFaltas + t.vLancProv - t.vLancDesc;
   return { dias, t };
 }
 
