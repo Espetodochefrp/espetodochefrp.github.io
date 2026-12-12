@@ -58,11 +58,12 @@ service cloud.firestore {
 
     // espelho e holerite guardados; o funcionário só pode assinar o dele (uma vez)
     match /documentos/{id} {
-      allow get, list: if isRH() || (signed() && resource.data.uid == request.auth.uid);
+      allow get, list: if isRH() || (signed() && resource.data.uid == request.auth.uid && resource.data.enviado == true);
       allow create, delete: if isRH();
       allow update: if isRH() || (
         isAtivo()
         && resource.data.uid == request.auth.uid
+        && resource.data.enviado == true
         && resource.data.assinFunc == null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assinFunc', 'assinFuncEm', 'assinFuncDevice', 'status'])
         && request.resource.data.assinFunc is string

@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797080034";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797080034";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797081345";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797081345";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -558,7 +558,7 @@ function desenhaPlan() {
   <h3 style="margin:6px 0 2px">📁 ${esc(u.nome)}</h3><p class="mut" style="margin:0 0 4px">${esc(nomeMes(mesR))} · horário ${esc(u.entrada)}–${esc(u.saida)}</p><p class="periodo">${periodoTxt()}</p>
   <div class="subtabs"><button data-pa="horas" class="${planAba === 'horas' ? 'on' : ''}">Horários</button><button data-pa="valores" class="${planAba === 'valores' ? 'on' : ''}">Pagamento</button><button data-pa="docs" class="${planAba === 'docs' ? 'on' : ''}">Holerites e documentos</button></div>
   <div class="fact" style="margin:10px 0 12px"><button class="btn sm" id="pXlsUm">Baixar Excel deste funcionário</button><button class="btn g sm" id="pEsp">Espelho para assinar (PDF)</button><button class="btn g sm" id="pHol">Holerite para assinar (2 vias)</button></div>
-  ${planAba === 'docs' ? `<div class="card" style="margin-bottom:12px"><p class="mut" style="margin:0 0 8px">Gerar o espelho e o holerite de ${esc(nomeMes(mesR))} só para esta pessoa e enviar para ela assinar.</p><button class="btn sm" id="pGera">Gerar documentos de ${esc(nomeMes(mesR))}</button><div class="msg" id="pgMsg"></div></div><div id="pDocs"><p class="mut">Carregando documentos…</p></div>` : planAba === 'horas' ? tab([...H.cab, ''], horasRows, [...H.tot, '']) + '<p class="note">Toque em Editar para corrigir um horário.</p>'
+  ${planAba === 'docs' ? `<div class="card" style="margin-bottom:12px"><p class="mut" style="margin:0 0 8px">Gera o espelho e o holerite de ${esc(nomeMes(mesR))} desta pessoa como rascunho. Depois abra, confira e toque em Enviar.</p><button class="btn sm" id="pGera">Gerar rascunho de ${esc(nomeMes(mesR))}</button><div class="msg" id="pgMsg"></div></div><div id="pDocs"><p class="mut">Carregando documentos…</p></div>` : planAba === 'horas' ? tab([...H.cab, ''], horasRows, [...H.tot, '']) + '<p class="note">Toque em Editar para corrigir um horário.</p>'
     : (semSal(u) ? '<div class="card mut" style="margin-bottom:12px">Cadastre o salário deste funcionário na aba Equipe para calcular os valores.</div>' : '') +
       tab(['Item', 'Horas', 'Valor (R$)'], V.resumo.map((r, k) => k >= V.resumo.length - 2 ? { html: `<tr class="tot"><td>${esc(r[0])}</td><td class="r num">${esc(r[1])}</td><td class="r num"><b>${esc(r[2])}</b></td></tr>` } : r), null, 'valores') +
       '<h3 style="margin:16px 0 6px;font-size:16px">Dia a dia</h3>' + tab(V.cabDias, V.diasV, null) +
@@ -641,7 +641,7 @@ function imprimeHTML(html) {
   setTimeout(() => { window.print(); setTimeout(fim, 1500); }, 300);
 }
 const TIPO_DOC = { espelho: 'Espelho de ponto', holerite: 'Holerite (recibo de pagamento)' };
-const statusDoc = d => d.assinFunc ? `<span class="pill p-on">Assinado em ${esc(fmtTs(d.assinFuncEm))}</span>` : '<span class="pill p-int">Aguardando assinatura</span>';
+const statusDoc = d => d.enviado !== true ? '<span class="pill p-off">Rascunho (não enviado)</span>' : d.assinFunc ? `<span class="pill p-on">Assinado em ${esc(fmtTs(d.assinFuncEm))}</span>` : '<span class="pill p-int">Aguardando assinatura</span>';
 // quadro para assinar com o dedo
 function padAssinatura(box) {
   box.innerHTML = '<canvas class="pad"></canvas><div class="fact" style="margin-top:6px"><button type="button" class="btn g sm" data-limpa>Limpar</button><span class="mut" style="font-size:13px;align-self:center">Assine com o dedo dentro do quadro</span></div>';
@@ -668,21 +668,51 @@ let docAberto = null, padAtual = null;
 function abreDoc(d, modo) {
   docAberto = d; padAtual = null;
   const html = d.tipo === 'holerite' ? comAssinaturas(d.html.replace('%%VIA%%', modo === 'rh' ? 'Via do empregador' : 'Via do funcionário'), d) : comAssinaturas(d.html, d);
-  const podeFunc = modo === 'func' && !d.assinFunc;
-  const podeRH = modo === 'rh' && d.tipo === 'espelho' && !d.assinRH;
+  const podeFunc = modo === 'func' && !d.assinFunc && d.enviado === true;
+  const podeRH = modo === 'rh' && d.tipo === 'espelho' && !d.assinRH && d.enviado === true;
+  const rasc = d.enviado !== true;
   $('#sheet').innerHTML = `<h3>${TIPO_DOC[d.tipo]} · ${esc(nomeMes(d.mes))}</h3><p style="margin:4px 0 10px">${statusDoc(d)}${d.assinRH ? ' <span class="pill p-on">Empregador assinou</span>' : ''}</p>
-  <div class="papelbox"><div class="papel">${html}</div></div>
+  ${modo === 'rh' && rasc ? '<p class="msg" style="background:#2a2a3d;border-radius:10px;padding:8px 10px;margin:0 0 8px">Rascunho: só o RH está vendo. Confira e toque em <b>Enviar para assinatura</b>.</p>' : ''}
+  <div class="papelbox"><div class="papelwrap"><div class="papel">${html}</div></div></div>
   ${podeFunc ? `<p class="mut" style="margin:12px 0 6px">Confira tudo. Se estiver certo, assine abaixo. Se algo estiver errado, não assine e fale com o RH.</p><div id="padBox"></div>
     <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-top:10px"><input type="checkbox" id="docOk"> Conferi e concordo com ${d.tipo === 'holerite' ? 'os valores' : 'os horários'} deste documento</label>` : ''}
   ${podeRH ? `<p class="mut" style="margin:12px 0 6px">Assinatura do empregador (opcional):</p><div id="padBox"></div>` : ''}
   <div class="msg err" id="docMsg"></div>
-  <div class="fact">${podeFunc ? '<button class="btn" id="docAssina">Assinar</button>' : ''}${podeRH ? '<button class="btn" id="docAssinaRH">Assinar como empregador</button>' : ''}<button class="btn g" id="docPrint">Imprimir / PDF</button><button type="button" class="btn g" id="ajX">Fechar</button></div>`;
+  <div class="fact">${podeFunc ? '<button class="btn" id="docAssina">Assinar</button>' : ''}${modo === 'rh' && rasc ? '<button class="btn" id="docEnvia">Enviar para assinatura</button><button class="btn g" id="docAtualiza">Atualizar com os horários atuais</button>' : ''}${podeRH ? '<button class="btn" id="docAssinaRH">Assinar como empregador</button>' : ''}<button class="btn g" id="docPrint">Imprimir / PDF</button>${modo === 'rh' && !rasc ? '<button class="btn g" id="docEstorna" style="color:var(--bad)">Estornar (cancelar envio)</button>' : ''}${modo === 'rh' && rasc ? '<button class="btn g" id="docExclui" style="color:var(--bad)">Excluir rascunho</button>' : ''}<button type="button" class="btn g" id="ajX">Fechar</button></div>`;
   $('#sheet').classList.add('grande');
   $('#modal').classList.remove('hide');
-  const pap = $('#sheet .papel'); const ajusta = () => { pap.style.zoom = Math.min(1, ($('#sheet .papelbox').clientWidth - 4) / 760); }; ajusta();
+  // encolhe a folha para caber na tela (transform mantém as linhas da tabela visíveis no iPhone)
+  const pap = $('#sheet .papel'), wrap = $('#sheet .papelwrap');
+  const k = Math.min(1, ($('#sheet .papelbox').clientWidth - 2) / 760);
+  pap.style.transform = `scale(${k})`; wrap.style.width = Math.ceil(760 * k) + 'px';
+  const alt = () => { wrap.style.height = Math.ceil(pap.getBoundingClientRect().height) + 'px'; }; alt(); setTimeout(alt, 400);
   if (podeFunc || podeRH) padAtual = padAssinatura($('#padBox'));
 }
+async function recarregaDoc(id) { const s2 = await getDoc(doc(db, 'documentos', id)); return s2.exists() ? { id: s2.id, ...s2.data() } : null; }
+function atualizaListasRH() { if (tabR === 'docs') renderDocs(); else if (tabR === 'plan' && planU) { const u = equipe.find(x => x.id === planU); if (u && $('#pDocs')) pastaDocs(u); } }
 document.addEventListener('click', async e => {
+  const id = e.target.id;
+  if (['docEnvia', 'docEstorna', 'docExclui', 'docAtualiza'].includes(id) && docAberto) {
+    const d = docAberto, ref = doc(db, 'documentos', d.id), m = $('#docMsg');
+    if (id === 'docEstorna' && !confirm(`Estornar ${TIPO_DOC[d.tipo].toLowerCase()} de ${d.nome}? Ele some do app do funcionário e volta a ser rascunho.${d.assinFunc ? ' A assinatura dele será apagada.' : ''}`)) return;
+    if (id === 'docExclui' && !confirm('Excluir este rascunho?')) return;
+    e.target.disabled = true;
+    try {
+      if (id === 'docEnvia') await updateDoc(ref, { enviado: true, enviadoEm: serverTimestamp(), status: 'aguardando' });
+      if (id === 'docEstorna') await updateDoc(ref, { enviado: false, status: 'estornado', estornadoEm: serverTimestamp(), estornadoPor: perfil.id, assinFunc: null, assinFuncEm: null, assinFuncDevice: null, assinRH: null, assinRHEm: null, assinRHNome: null });
+      if (id === 'docExclui') { await deleteDoc(ref); fechaModal(); aviso('Rascunho excluído.'); atualizaListasRH(); return; }
+      if (id === 'docAtualiza') {
+        const mesAnt = mesR; mesR = d.mes; await carregaMes();
+        const u = equipe.find(x => x.id === d.uid); if (!u) throw { code: 'sem-cadastro' };
+        await updateDoc(ref, { html: d.tipo === 'holerite' ? holeriteVia(u, '%%VIA%%') : espelhoHTML(u), atualizado: serverTimestamp() });
+        mesR = mesAnt;
+      }
+      const novo = await recarregaDoc(d.id); abreDoc(novo, 'rh');
+      const mm = $('#docMsg'); mm.className = 'msg okt'; mm.textContent = id === 'docEnvia' ? `Enviado! Já aparece no app de ${d.nome.split(' ')[0]}.` : id === 'docEstorna' ? 'Estornado: saiu do app do funcionário e voltou a ser rascunho.' : 'Documento atualizado com os horários atuais.';
+      atualizaListasRH();
+    } catch (err) { e.target.disabled = false; m.textContent = err.code === 'sem-cadastro' ? 'Cadastro do funcionário não encontrado.' : erroFb(err); }
+    return;
+  }
   if (e.target.id === 'docPrint' && docAberto) { fechaModal(); imprimeHTML(docParaImprimir(docAberto)); return; }
   if ((e.target.id === 'docAssina' || e.target.id === 'docAssinaRH') && docAberto && padAtual) {
     const m = $('#docMsg'); const func = e.target.id === 'docAssina';
@@ -706,7 +736,7 @@ let docsFunc = [];
 async function meusDocs() {
   const box = $('#fDocs'); if (!box) return;
   try {
-    const q = await getDocs(query(collection(db, 'documentos'), where('uid', '==', perfil.id)));
+    const q = await getDocs(query(collection(db, 'documentos'), where('uid', '==', perfil.id), where('enviado', '==', true)));
     docsFunc = q.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.mes.localeCompare(a.mes) || a.tipo.localeCompare(b.tipo));
   } catch (err) { box.innerHTML = `<p class="msg err">${esc(erroFb(err))}</p>`; return; }
   const pend = docsFunc.filter(d => !d.assinFunc).length;
@@ -721,18 +751,26 @@ let docsMes = [];
 async function renderDocs() {
   const box = $('#rDocs');
   box.innerHTML = `<div class="bar"><div><label for="dM">Mês</label><input type="month" id="dM" value="${mesR}"></div></div>
-  <div class="card" style="margin-bottom:14px"><h3>Documentos do mês</h3><p class="mut" style="margin:6px 0 10px">Gera o espelho de ponto e o holerite de cada funcionário e manda para ele conferir e assinar no celular. Tudo fica guardado aqui para consultar depois.</p>
-  <button class="btn" id="dGera">Gerar e enviar para assinatura</button><div class="msg" id="dMsg"></div></div>
+  <div class="card" style="margin-bottom:14px"><h3>Documentos do mês</h3><p class="mut" style="margin:6px 0 10px"><b>1.</b> Gere os rascunhos (só o RH vê). <b>2.</b> Abra cada um e confira. <b>3.</b> Toque em <b>Enviar</b> em cada um, ou em <b>Enviar todos os rascunhos</b>. Se algo sair errado depois, abra e toque em <b>Estornar</b>.</p>
+  <div class="fact" style="margin:0"><button class="btn" id="dGera">Gerar rascunhos do mês</button><button class="btn g" id="dEnviaTodos">Enviar todos os rascunhos</button></div><div class="msg" id="dMsg"></div></div>
   <div id="dOut"><p class="mut">Carregando…</p></div>`;
   $('#dM').addEventListener('change', e => { mesR = e.target.value || mesAtual(); renderDocs(); });
-  $('#dGera').addEventListener('click', geraDocs);
+  $('#dGera').addEventListener('click', () => geraDocs());
+  $('#dEnviaTodos').addEventListener('click', async e => {
+    const rs = docsMes.filter(d => d.enviado !== true);
+    if (!rs.length) { $('#dMsg').className = 'msg'; $('#dMsg').textContent = 'Não há rascunhos para enviar.'; return; }
+    if (!confirm(`Enviar ${rs.length} documento(s) para os funcionários assinarem? Confira antes se estão certos.`)) return;
+    e.target.disabled = true;
+    try { for (const d of rs) await updateDoc(doc(db, 'documentos', d.id), { enviado: true, enviadoEm: serverTimestamp(), status: 'aguardando' }); await renderDocs(); const m = $('#dMsg'); m.className = 'msg okt'; m.textContent = `${rs.length} documento(s) enviado(s).`; }
+    catch (err) { e.target.disabled = false; $('#dMsg').className = 'msg err'; $('#dMsg').textContent = erroFb(err); }
+  });
   try {
     const q = await getDocs(query(collection(db, 'documentos'), where('mes', '==', mesR)));
     docsMes = q.docs.map(d => ({ id: d.id, ...d.data() }));
   } catch (err) { $('#dOut').innerHTML = `<p class="msg err">${esc(erroFb(err))}</p>`; return; }
   const pessoas = [...new Map([...funcs().map(u => [u.id, u.nome]), ...docsMes.map(d => [d.uid, d.nome])]).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  const total = docsMes.length, ass = docsMes.filter(d => d.assinFunc).length;
-  $('#dOut').innerHTML = (total ? `<p class="mut" style="margin:0 0 10px">${ass} de ${total} documentos assinados.</p>` : '') + `<div class="list">${pessoas.map(([uid, nome]) => {
+  const env = docsMes.filter(d => d.enviado === true), ass = env.filter(d => d.assinFunc).length, rasc = docsMes.length - env.length;
+  $('#dOut').innerHTML = (docsMes.length ? `<p class="mut" style="margin:0 0 10px">${rasc} rascunho(s) · ${env.length} enviado(s) · ${ass} assinado(s).</p>` : '') + `<div class="list">${pessoas.map(([uid, nome]) => {
     const ds = docsMes.filter(d => d.uid === uid);
     return `<div class="card"><h3 style="margin-bottom:6px">📁 ${esc(nome)}</h3>${['espelho', 'holerite'].map(tp => { const d = ds.find(x => x.tipo === tp);
       return `<div class="mk"><span>${TIPO_DOC[tp]}</span><span class="fact" style="margin:0;align-items:center">${d ? statusDoc(d) + `<button class="btn g sm" data-rdoc="${esc(d.id)}">Abrir</button>` : '<span class="pill p-off">Não gerado</span>'}</span></div>`; }).join('')}</div>`;
@@ -747,13 +785,9 @@ async function geraDocs(soEstes) {
     if (!Array.isArray(soEstes)) soEstes = null;
     if (soEstes) docsMes = (await getDocs(query(collection(db, 'documentos'), where('mes', '==', mesR)))).docs.map(d => ({ id: d.id, ...d.data() }));
     const lista = soEstes || funcs().filter(u => u.ativo !== false || (regsMes[u.id] && Object.keys(regsMes[u.id]).length));
-    const assinadosTodos = docsMes.filter(d => d.assinFunc && lista.some(u => u.id === d.uid));
-    const assinados = assinadosTodos;
-    let refazer = false;
-    if (assinados.length) refazer = confirm(`${assinados.length} documento(s) deste mês já foram assinados. Gerar de novo apaga essas assinaturas e o funcionário terá que assinar outra vez.
-
-OK = gerar de novo também os assinados
-Cancelar = manter os assinados e gerar só os outros`);
+    // documentos já enviados não são substituídos: para mudar, estorne primeiro
+    const assinados = docsMes.filter(d => d.enviado === true && lista.some(u => u.id === d.uid));
+    const refazer = false;
     let n = 0, semSalario = [];
     for (const u of lista) {
       const tipos = { espelho: espelhoHTML(u) };
@@ -762,13 +796,13 @@ Cancelar = manter os assinados e gerar só os outros`);
         const id = `${u.id}_${mesR}_${tipo}`;
         if (!refazer && assinados.some(d => d.id === id)) continue;
         m.textContent = `Gerando ${TIPO_DOC[tipo].toLowerCase()} de ${u.nome.split(' ')[0]}…`;
-        await setDoc(doc(db, 'documentos', id), { uid: u.id, nome: u.nome, mes: mesR, tipo, html, criado: serverTimestamp(), por: perfil.id, status: 'aguardando', assinFunc: null, assinFuncEm: null, assinFuncDevice: null, assinRH: null, assinRHEm: null, assinRHNome: null });
+        await setDoc(doc(db, 'documentos', id), { uid: u.id, nome: u.nome, mes: mesR, tipo, html, criado: serverTimestamp(), por: perfil.id, status: 'rascunho', enviado: false, assinFunc: null, assinFuncEm: null, assinFuncDevice: null, assinRH: null, assinRHEm: null, assinRHNome: null });
         n++;
       }
     }
-    if (soEstes) { pastaDocs(soEstes[0]); const mm = $('#pgMsg'); if (mm) { mm.className = 'msg okt'; mm.textContent = `${n} documento(s) de ${esc(nomeMes(mesR))} gerado(s) e enviado(s).` + (semSalario.length ? ' Sem holerite: falta cadastrar o salário.' : ''); } const bb = $('#pGera'); if (bb) bb.disabled = false; return; }
+    if (soEstes) { pastaDocs(soEstes[0]); const mm = $('#pgMsg'); if (mm) { mm.className = 'msg okt'; mm.textContent = `${n} rascunho(s) de ${nomeMes(mesR)} gerado(s). Abra, confira e toque em Enviar.` + (assinados.length ? ` (${assinados.length} já enviado(s) não foram mexidos.)` : '') + (semSalario.length ? ' Sem holerite: falta cadastrar o salário.' : ''); } const bb = $('#pGera'); if (bb) bb.disabled = false; return; }
     await renderDocs();
-    const m2 = $('#dMsg'); m2.className = 'msg okt'; m2.textContent = `${n} documento(s) gerado(s) e enviado(s) para assinatura.` + (semSalario.length ? ` Sem holerite (falta salário): ${semSalario.join(', ')}.` : '');
+    const m2 = $('#dMsg'); m2.className = 'msg okt'; m2.textContent = `${n} rascunho(s) gerado(s). Abra cada um, confira e toque em Enviar.` + (assinados.length ? ` ${assinados.length} já enviado(s) não foram mexidos (estorne se precisar refazer).` : '') + (semSalario.length ? ` Sem holerite (falta salário): ${semSalario.join(', ')}.` : '');
   } catch (err) { if (b) b.disabled = false; m.className = 'msg err'; m.textContent = erroFb(err); }
 }
 
