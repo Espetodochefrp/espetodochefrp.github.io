@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797081345";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797081345";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797081418";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797081418";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -410,6 +410,8 @@ tabs($('#tabsR'), { hoje: '#rHoje', mes: '#rMes', plan: '#rPlan', docs: '#rDocs'
 function iniciaRH() {
   mostra('vRH');
   // código inicial do RH, criado na primeira vez que o painel abre
+  // documentos antigos (sem 'enviado') que já foram assinados continuam com o funcionário
+  getDocs(query(collection(db, 'documentos'), where('assinFunc', '!=', null))).then(q => q.docs.forEach(x => { if (x.data().enviado !== true) updateDoc(x.ref, { enviado: true }).catch(() => { }); })).catch(() => { });
   getDoc(doc(db, 'config', 'codigoRH')).then(s => { if (!s.exists() && !s.metadata.fromCache) setDoc(doc(db, 'config', 'codigoRH'), { codigo: '8124' }); }).catch(() => { });
   subs.push(onSnapshot(collection(db, 'users'), s => { equipe = s.docs.map(d => ({ id: d.id, ...d.data() })); if (tabR !== 'config' && !editando()) renderRH(); }, e => aviso(erroFb(e))));
   subs.push(onSnapshot(doc(db, 'config', 'geral'), s => { if (s.exists()) { geral = { ...GERAL_PADRAO, ...s.data() }; temGeral = true; } }));
@@ -641,7 +643,8 @@ function imprimeHTML(html) {
   setTimeout(() => { window.print(); setTimeout(fim, 1500); }, 300);
 }
 const TIPO_DOC = { espelho: 'Espelho de ponto', holerite: 'Holerite (recibo de pagamento)' };
-const statusDoc = d => d.enviado !== true ? '<span class="pill p-off">Rascunho (não enviado)</span>' : d.assinFunc ? `<span class="pill p-on">Assinado em ${esc(fmtTs(d.assinFuncEm))}</span>` : '<span class="pill p-int">Aguardando assinatura</span>';
+const ehRasc = d => d.enviado !== true && !d.assinFunc;
+const statusDoc = d => ehRasc(d) ? '<span class="pill p-off">Rascunho (não enviado)</span>' : d.assinFunc ? `<span class="pill p-on">Assinado em ${esc(fmtTs(d.assinFuncEm))}</span>` : '<span class="pill p-int">Aguardando assinatura</span>';
 // quadro para assinar com o dedo
 function padAssinatura(box) {
   box.innerHTML = '<canvas class="pad"></canvas><div class="fact" style="margin-top:6px"><button type="button" class="btn g sm" data-limpa>Limpar</button><span class="mut" style="font-size:13px;align-self:center">Assine com o dedo dentro do quadro</span></div>';
@@ -669,16 +672,18 @@ function abreDoc(d, modo) {
   docAberto = d; padAtual = null;
   const html = d.tipo === 'holerite' ? comAssinaturas(d.html.replace('%%VIA%%', modo === 'rh' ? 'Via do empregador' : 'Via do funcionário'), d) : comAssinaturas(d.html, d);
   const podeFunc = modo === 'func' && !d.assinFunc && d.enviado === true;
+  const assinadoAviso = modo === 'rh' && d.assinFunc ? '<p class="mut" style="margin:0 0 8px">Já assinado pelo funcionário: fica guardado e não pode ser estornado.</p>' : '';
   const podeRH = modo === 'rh' && d.tipo === 'espelho' && !d.assinRH && d.enviado === true;
-  const rasc = d.enviado !== true;
+  const rasc = ehRasc(d);
   $('#sheet').innerHTML = `<h3>${TIPO_DOC[d.tipo]} · ${esc(nomeMes(d.mes))}</h3><p style="margin:4px 0 10px">${statusDoc(d)}${d.assinRH ? ' <span class="pill p-on">Empregador assinou</span>' : ''}</p>
   ${modo === 'rh' && rasc ? '<p class="msg" style="background:#2a2a3d;border-radius:10px;padding:8px 10px;margin:0 0 8px">Rascunho: só o RH está vendo. Confira e toque em <b>Enviar para assinatura</b>.</p>' : ''}
+  ${assinadoAviso}
   <div class="papelbox"><div class="papelwrap"><div class="papel">${html}</div></div></div>
   ${podeFunc ? `<p class="mut" style="margin:12px 0 6px">Confira tudo. Se estiver certo, assine abaixo. Se algo estiver errado, não assine e fale com o RH.</p><div id="padBox"></div>
     <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-top:10px"><input type="checkbox" id="docOk"> Conferi e concordo com ${d.tipo === 'holerite' ? 'os valores' : 'os horários'} deste documento</label>` : ''}
   ${podeRH ? `<p class="mut" style="margin:12px 0 6px">Assinatura do empregador (opcional):</p><div id="padBox"></div>` : ''}
   <div class="msg err" id="docMsg"></div>
-  <div class="fact">${podeFunc ? '<button class="btn" id="docAssina">Assinar</button>' : ''}${modo === 'rh' && rasc ? '<button class="btn" id="docEnvia">Enviar para assinatura</button><button class="btn g" id="docAtualiza">Atualizar com os horários atuais</button>' : ''}${podeRH ? '<button class="btn" id="docAssinaRH">Assinar como empregador</button>' : ''}<button class="btn g" id="docPrint">Imprimir / PDF</button>${modo === 'rh' && !rasc ? '<button class="btn g" id="docEstorna" style="color:var(--bad)">Estornar (cancelar envio)</button>' : ''}${modo === 'rh' && rasc ? '<button class="btn g" id="docExclui" style="color:var(--bad)">Excluir rascunho</button>' : ''}<button type="button" class="btn g" id="ajX">Fechar</button></div>`;
+  <div class="fact">${podeFunc ? '<button class="btn" id="docAssina">Assinar</button>' : ''}${modo === 'rh' && rasc ? '<button class="btn" id="docEnvia">Enviar para assinatura</button><button class="btn g" id="docAtualiza">Atualizar com os horários atuais</button>' : ''}${podeRH ? '<button class="btn" id="docAssinaRH">Assinar como empregador</button>' : ''}<button class="btn g" id="docPrint">Imprimir / PDF</button>${modo === 'rh' && !rasc && !d.assinFunc ? '<button class="btn g" id="docEstorna" style="color:var(--bad)">Estornar (cancelar envio)</button>' : ''}${modo === 'rh' && rasc ? '<button class="btn g" id="docExclui" style="color:var(--bad)">Excluir rascunho</button>' : ''}<button type="button" class="btn g" id="ajX">Fechar</button></div>`;
   $('#sheet').classList.add('grande');
   $('#modal').classList.remove('hide');
   // encolhe a folha para caber na tela (transform mantém as linhas da tabela visíveis no iPhone)
@@ -694,12 +699,13 @@ document.addEventListener('click', async e => {
   const id = e.target.id;
   if (['docEnvia', 'docEstorna', 'docExclui', 'docAtualiza'].includes(id) && docAberto) {
     const d = docAberto, ref = doc(db, 'documentos', d.id), m = $('#docMsg');
-    if (id === 'docEstorna' && !confirm(`Estornar ${TIPO_DOC[d.tipo].toLowerCase()} de ${d.nome}? Ele some do app do funcionário e volta a ser rascunho.${d.assinFunc ? ' A assinatura dele será apagada.' : ''}`)) return;
+    if (id === 'docEstorna' && d.assinFunc) return;
+    if (id === 'docEstorna' && !confirm(`Estornar ${TIPO_DOC[d.tipo].toLowerCase()} de ${d.nome}? Ele some do app do funcionário e volta a ser rascunho.`)) return;
     if (id === 'docExclui' && !confirm('Excluir este rascunho?')) return;
     e.target.disabled = true;
     try {
       if (id === 'docEnvia') await updateDoc(ref, { enviado: true, enviadoEm: serverTimestamp(), status: 'aguardando' });
-      if (id === 'docEstorna') await updateDoc(ref, { enviado: false, status: 'estornado', estornadoEm: serverTimestamp(), estornadoPor: perfil.id, assinFunc: null, assinFuncEm: null, assinFuncDevice: null, assinRH: null, assinRHEm: null, assinRHNome: null });
+      if (id === 'docEstorna') { const atual = await recarregaDoc(d.id); if (!atual || atual.assinFunc) { abreDoc(atual || d, 'rh'); const mm = $('#docMsg'); mm.className = 'msg err'; mm.textContent = 'O funcionário já assinou: não dá para estornar.'; return; } await updateDoc(ref, { enviado: false, status: 'estornado', estornadoEm: serverTimestamp(), estornadoPor: perfil.id, assinRH: null, assinRHEm: null, assinRHNome: null }); }
       if (id === 'docExclui') { await deleteDoc(ref); fechaModal(); aviso('Rascunho excluído.'); atualizaListasRH(); return; }
       if (id === 'docAtualiza') {
         const mesAnt = mesR; mesR = d.mes; await carregaMes();
@@ -757,7 +763,7 @@ async function renderDocs() {
   $('#dM').addEventListener('change', e => { mesR = e.target.value || mesAtual(); renderDocs(); });
   $('#dGera').addEventListener('click', () => geraDocs());
   $('#dEnviaTodos').addEventListener('click', async e => {
-    const rs = docsMes.filter(d => d.enviado !== true);
+    const rs = docsMes.filter(ehRasc);
     if (!rs.length) { $('#dMsg').className = 'msg'; $('#dMsg').textContent = 'Não há rascunhos para enviar.'; return; }
     if (!confirm(`Enviar ${rs.length} documento(s) para os funcionários assinarem? Confira antes se estão certos.`)) return;
     e.target.disabled = true;
@@ -769,7 +775,7 @@ async function renderDocs() {
     docsMes = q.docs.map(d => ({ id: d.id, ...d.data() }));
   } catch (err) { $('#dOut').innerHTML = `<p class="msg err">${esc(erroFb(err))}</p>`; return; }
   const pessoas = [...new Map([...funcs().map(u => [u.id, u.nome]), ...docsMes.map(d => [d.uid, d.nome])]).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  const env = docsMes.filter(d => d.enviado === true), ass = env.filter(d => d.assinFunc).length, rasc = docsMes.length - env.length;
+  const env = docsMes.filter(d => !ehRasc(d)), ass = env.filter(d => d.assinFunc).length, rasc = docsMes.length - env.length;
   $('#dOut').innerHTML = (docsMes.length ? `<p class="mut" style="margin:0 0 10px">${rasc} rascunho(s) · ${env.length} enviado(s) · ${ass} assinado(s).</p>` : '') + `<div class="list">${pessoas.map(([uid, nome]) => {
     const ds = docsMes.filter(d => d.uid === uid);
     return `<div class="card"><h3 style="margin-bottom:6px">📁 ${esc(nome)}</h3>${['espelho', 'holerite'].map(tp => { const d = ds.find(x => x.tipo === tp);
@@ -786,7 +792,7 @@ async function geraDocs(soEstes) {
     if (soEstes) docsMes = (await getDocs(query(collection(db, 'documentos'), where('mes', '==', mesR)))).docs.map(d => ({ id: d.id, ...d.data() }));
     const lista = soEstes || funcs().filter(u => u.ativo !== false || (regsMes[u.id] && Object.keys(regsMes[u.id]).length));
     // documentos já enviados não são substituídos: para mudar, estorne primeiro
-    const assinados = docsMes.filter(d => d.enviado === true && lista.some(u => u.id === d.uid));
+    const assinados = docsMes.filter(d => !ehRasc(d) && lista.some(u => u.id === d.uid));
     const refazer = false;
     let n = 0, semSalario = [];
     for (const u of lista) {
@@ -802,7 +808,7 @@ async function geraDocs(soEstes) {
     }
     if (soEstes) { pastaDocs(soEstes[0]); const mm = $('#pgMsg'); if (mm) { mm.className = 'msg okt'; mm.textContent = `${n} rascunho(s) de ${nomeMes(mesR)} gerado(s). Abra, confira e toque em Enviar.` + (assinados.length ? ` (${assinados.length} já enviado(s) não foram mexidos.)` : '') + (semSalario.length ? ' Sem holerite: falta cadastrar o salário.' : ''); } const bb = $('#pGera'); if (bb) bb.disabled = false; return; }
     await renderDocs();
-    const m2 = $('#dMsg'); m2.className = 'msg okt'; m2.textContent = `${n} rascunho(s) gerado(s). Abra cada um, confira e toque em Enviar.` + (assinados.length ? ` ${assinados.length} já enviado(s) não foram mexidos (estorne se precisar refazer).` : '') + (semSalario.length ? ` Sem holerite (falta salário): ${semSalario.join(', ')}.` : '');
+    const m2 = $('#dMsg'); m2.className = 'msg okt'; m2.textContent = `${n} rascunho(s) gerado(s). Abra cada um, confira e toque em Enviar.` + (assinados.length ? ` ${assinados.length} já enviado(s) não foram mexidos (estorne os não assinados se precisar refazer).` : '') + (semSalario.length ? ` Sem holerite (falta salário): ${semSalario.join(', ')}.` : '');
   } catch (err) { if (b) b.disabled = false; m.className = 'msg err'; m.textContent = erroFb(err); }
 }
 
