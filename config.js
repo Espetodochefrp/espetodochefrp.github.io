@@ -17,4 +17,6 @@ export const firebaseConfig = {
 export const DOMINIO = "espetodochef.app";
 
 // Endereço mostrado na tela de configuração
+// dados da empresa (saem no holerite e no cartão de ponto)
+export const EMPRESA = { razao: "ESPETARIA DO CHEFF LTDA", cnpj: "26.516.022/0001-00" };
 export const ENDERECO = "Av. Luiz Galvão César, 549 – Planalto Verde – Ribeirão Preto/SP";

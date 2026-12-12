@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797100878";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, cargaMin, divisorHoras, LANC_TIPOS, lancChave, lancDoMes, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797100878";
+import { firebaseConfig, DOMINIO, ENDERECO, EMPRESA } from "./config.js?v=1797111680";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, cargaMin, divisorHoras, LANC_TIPOS, lancChave, lancDoMes, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797111680";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -564,6 +564,8 @@ const vbrl = (u, v) => semSal(u) ? '—' : brl(v);
 
 // ----- planilha: uma pasta por funcionário -----
 let planU = '', planAba = 'horas';
+const dbr = s => String(s || '').split('-').reverse().join('/');
+const fmtCpf = s => { const d = String(s || '').replace(/\D/g, ''); return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : String(s || '').trim(); };
 const n2 = v => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const sitTxt = r => r.falta ? 'Falta' : r.abono ? 'Abonado' + (r.abono.motivo ? ' – ' + r.abono.motivo : '') : r.status === 'Incompleto' ? 'Sem saída' : r.status || '';
 function valoresDia(u, r) {
@@ -991,9 +993,10 @@ function espelhoHTML(u) {
   const linhas = dias.map(r => `<tr class="${r.falta ? 'f' : ''} ${r.folga || r.feriado ? 'fo' : ''}"><td>${dBr(r.dia)}</td>${TIPOS.map(tp => `<td>${r.futuro ? '' : hm(r.M?.[tp])}${r.M?.[tp] && r.ajuste ? '' : ''}</td>`).join('')}<td>${r.trab ? hmin(r.trab) : ''}</td><td>${r.atraso ? hmin(r.atraso) : ''}</td><td>${r.saiuAntes ? hmin(r.saiuAntes) : ''}</td><td>${r.extra ? hmin(r.extra) : ''}</td><td>${r.extra100 ? hmin(r.extra100) : ''}</td><td class="s">${r.futuro ? '' : sit(r)}${r.ajuste ? ' *' : ''}</td></tr>`).join('');
   const temAjuste = dias.some(r => r.ajuste);
   return `<section class="esp">
-  <header><img src="${new URL('logo.webp', import.meta.url).href}" alt=""><div><h1>Espelho de Ponto</h1><p>Espetaria do Chef · ${esc(ENDERECO)}</p></div><div class="per">${esc(nomeMes(mesR).replace(/^./, c => c.toUpperCase()))}</div></header>
+  <header><img src="${new URL('logo.webp', import.meta.url).href}" alt=""><div><h1>Espelho de Ponto</h1><p><b>${esc(EMPRESA.razao)}</b> · CNPJ ${esc(EMPRESA.cnpj)}<br>${esc(ENDERECO)}</p></div><div class="per">${esc(nomeMes(mesR).replace(/^./, c => c.toUpperCase()))}</div></header>
   <table class="id"><tr><td><b>Funcionário:</b> ${esc(u.nome)}</td><td>${u.funcao ? '<b>Função:</b> ' + esc(u.funcao) : ''}</td></tr>
   <tr><td><b>Horário:</b> ${esc(u.entrada)} às ${esc(u.saida)} · janta ${esc(u.intervalo)} min</td><td><b>Folga:</b> ${esc(fol)}</td></tr>
+  ${u.cpf || u.admissao ? `<tr><td>${u.cpf ? '<b>CPF:</b> ' + esc(u.cpf) : ''}</td><td>${u.admissao ? '<b>Admissão:</b> ' + esc(dbr(u.admissao)) : ''}</td></tr>` : ''}
   <tr><td><b>Carga horária mensal:</b> ${hmin(cargaMin(geral))}</td><td><b>Horas trabalhadas no mês:</b> ${hmin(t.trab)}</td></tr></table>
   <table class="tesp"><thead><tr><th>Dia</th><th>Entrada</th><th>Saída janta</th><th>Volta janta</th><th>Saída</th><th>Trabalhado</th><th>Atraso</th><th>Saiu antes</th><th>Extra 50%</th><th>Extra 100%</th><th>Situação</th></tr></thead>
   <tbody>${linhas}</tbody>
@@ -1021,9 +1024,9 @@ function holeriteVia(u, nomeVia) {
   ].filter(Boolean);
   const venc = linhas.reduce((a, l) => a + l[2], 0), desc = linhas.reduce((a, l) => a + l[3], 0);
   return `<div class="hol">
-    <div class="hh"><img src="${new URL('logo.webp', import.meta.url).href}" alt=""><div><b>Espetaria do Chef</b><small>${esc(ENDERECO)}<br>CNPJ: ____________________</small></div>
+    <div class="hh"><img src="${new URL('logo.webp', import.meta.url).href}" alt=""><div><b>${esc(EMPRESA.razao)}</b><small>Espetaria do Chef · ${esc(ENDERECO)}<br>CNPJ: ${esc(EMPRESA.cnpj)}</small></div>
     <div class="hr"><b>Recibo de pagamento de salário</b><small>Referência: ${esc(nomeMes(mesR))}</small><span class="via">${nomeVia}</span></div></div>
-    <table class="hid"><tr><td><small>Funcionário</small>${esc(u.nome)}</td><td><small>Função</small>${esc(u.funcao || '—')}</td><td><small>Horário</small>${esc(u.entrada)} às ${esc(u.saida)}</td></tr></table>
+    <table class="hid"><tr><td><small>Funcionário</small>${esc(u.nome)}</td><td><small>Função</small>${esc(u.funcao || '—')}</td><td><small>Horário</small>${esc(u.entrada)} às ${esc(u.saida)}</td></tr>${u.cpf || u.admissao ? `<tr><td><small>CPF</small>${esc(u.cpf || '—')}</td><td><small>Admissão</small>${u.admissao ? esc(dbr(u.admissao)) : '—'}</td><td><small>Carga horária mensal</small>${hmin(cargaMin(geral))}</td></tr>` : ''}</table>
     <table class="hit"><thead><tr><th>Descrição</th><th>Referência</th><th>Vencimentos (R$)</th><th>Descontos (R$)</th></tr></thead>
     <tbody>${linhas.map(l => `<tr><td>${l[0]}</td><td class="c">${l[1]}</td><td class="n">${rs(l[2])}</td><td class="n">${rs(l[3])}</td></tr>`).join('')}${'<tr><td>&nbsp;</td><td></td><td></td><td></td></tr>'.repeat(Math.max(0, 6 - linhas.length))}</tbody>
     <tfoot><tr><td colspan="2">Totais</td><td class="n">${n2(venc)}</td><td class="n">${n2(desc)}</td></tr>
@@ -1286,6 +1289,8 @@ function renderEquipe() {
     <div><label for="qE">Horário de entrada</label><input id="qE" type="time" required value="${v('entrada', '17:00')}"></div>
     <div><label for="qS">Horário de saída</label><input id="qS" type="time" required value="${v('saida', '23:30')}"></div>
     <div><label for="qI">Intervalo da janta (minutos)</label><input id="qI" type="number" min="0" max="180" value="${v('intervalo', 60)}"></div>
+    <div><label for="qCpf">CPF (opcional, sai no holerite)</label><input id="qCpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" value="${v('cpf')}"></div>
+    <div><label for="qAdm">Data de admissão (opcional)</label><input id="qAdm" type="date" value="${v('admissao')}"></div>
     <div><label for="qIni">Início no app (não conta falta antes)</label><input id="qIni" type="date" value="${v('inicio', dstr(new Date()))}"></div>
     <div><label for="qPap">Tipo de acesso</label><select id="qPap"><option value="func">Funcionário (bate o ponto)</option><option value="rh" ${u?.papel === 'rh' ? 'selected' : ''}>RH (administra o app e vê todos)</option></select></div>
   </div>
@@ -1380,7 +1385,7 @@ $('#rEquipe').addEventListener('submit', async e => {
   const b = e.target.querySelector('.btn'); b.disabled = true;
   const dados = {
     nome: $('#qNome').value.trim(), funcao: $('#qFun').value.trim(), salario: +$('#qSal').value || 0, entrada: $('#qE').value, saida: $('#qS').value,
-    intervalo: +$('#qI').value || 0, inicio: $('#qIni').value || dstr(new Date()), papel: $('#qPap').value,
+    intervalo: +$('#qI').value || 0, inicio: $('#qIni').value || dstr(new Date()), cpf: fmtCpf($('#qCpf').value), admissao: $('#qAdm').value || '', papel: $('#qPap').value,
     folgas: [...document.querySelectorAll('input[name=fg]:checked')].map(x => +x.value)
   };
   try {
