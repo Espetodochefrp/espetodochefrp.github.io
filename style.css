@@ -221,3 +221,5 @@ canvas.pad{display:block;width:100%;height:170px;background:#fff;border-radius:1
 .confp-tipo{display:flex;align-items:center;gap:12px;background:var(--card2);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
 .confp-tipo span{font-size:32px}.confp-tipo b{flex:1;font:22px "Archivo Black"}.confp-tipo small{color:var(--mut);font-size:15px}
 .confp-av{background:#3a2a10;border:1px solid #ffb02066;color:#ffe2a8;border-radius:12px;padding:12px 14px;margin:0 0 10px;font-size:17px;line-height:1.35}
+
+.doisbt{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 10px}.doisbt .btn{min-height:58px;font-size:17px;width:100%}

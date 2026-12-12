@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797083981";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797083981";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797085026";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797085026";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -603,7 +603,8 @@ function desenhaPlan() {
   $('#pOut').innerHTML = `<button class="link inl" id="pVolta" style="font-size:16px;padding:6px 0">← Todas as pastas</button>
   <h3 style="margin:6px 0 2px">📁 ${esc(u.nome)}</h3><p class="mut" style="margin:0 0 4px">${esc(nomeMes(mesR))} · horário ${esc(u.entrada)}–${esc(u.saida)}</p><p class="periodo">${periodoTxt()}</p>
   <div class="subtabs"><button data-pa="horas" class="${planAba === 'horas' ? 'on' : ''}">Horários</button><button data-pa="valores" class="${planAba === 'valores' ? 'on' : ''}">Pagamento</button><button data-pa="docs" class="${planAba === 'docs' ? 'on' : ''}">Holerites e documentos</button></div>
-  <div class="fact" style="margin:10px 0 12px"><button class="btn sm" id="pXlsUm">Baixar Excel deste funcionário</button><button class="btn g sm" id="pEsp">Espelho para assinar (PDF)</button><button class="btn g sm" id="pHol">Holerite para assinar (2 vias)</button></div>
+  <div class="doisbt"><button class="btn" id="pEsp">🕒 Cartão de ponto</button><button class="btn" id="pHol">💵 Holerite</button></div>
+  <div class="fact" style="margin:0 0 12px"><button class="btn g sm" id="pXlsUm">Baixar Excel deste funcionário</button></div>
   ${planAba === 'docs' ? `<div class="card" style="margin-bottom:12px"><p class="mut" style="margin:0 0 8px">Gera o espelho e o holerite de ${esc(nomeMes(mesR))} desta pessoa como rascunho. Depois abra, confira e toque em Enviar.</p><button class="btn sm" id="pGera">Gerar rascunho de ${esc(nomeMes(mesR))}</button><div class="msg" id="pgMsg"></div></div><div id="pDocs"><p class="mut">Carregando documentos…</p></div>` : planAba === 'horas' ? tab([...H.cab, ''], horasRows, [...H.tot, '']) + '<p class="note">Toque em Editar para corrigir um horário.</p>'
     : (semSal(u) ? '<div class="card mut" style="margin-bottom:12px">Cadastre o salário deste funcionário na aba Equipe para calcular os valores.</div>' : '') +
       tab(['Item', 'Horas', 'Valor (R$)'], V.resumo.map((r, k) => k >= V.resumo.length - 2 ? { html: `<tr class="tot"><td>${esc(r[0])}</td><td class="r num">${esc(r[1])}</td><td class="r num"><b>${esc(r[2])}</b></td></tr>` } : r), null, 'valores') +
@@ -621,15 +622,50 @@ async function pastaDocs(u) {
   $('#pDocs').innerHTML = meses.length ? meses.map(m => `<div class="card" style="margin-bottom:10px"><h3 style="margin-bottom:4px">${esc(nomeMes(m).replace(/^./, c => c.toUpperCase()))}</h3>${docsPasta.filter(d => d.mes === m).map(d => `<div class="mk"><span>${TIPO_DOC[d.tipo]}</span><span class="fact" style="margin:0;align-items:center">${statusDoc(d)}<button class="btn g sm" data-pdoc="${esc(d.id)}">Abrir</button></span></div>`).join('')}</div>`).join('')
     : '<div class="card mut">Nenhum holerite ou espelho gerado ainda para esta pessoa. Gere na aba Arquivo, no fim do mês.</div>';
 }
-document.addEventListener('click', e => { const b = e.target.closest('[data-pdoc]'); if (b) abreDoc(docsPasta.find(d => d.id === b.dataset.pdoc), 'rh'); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-pdoc]'); if (b) abreDocRH(docsPasta.find(d => d.id === b.dataset.pdoc), b); });
+// monta o documento com os dados de agora (função, salário, horários) para o mês pedido
+async function htmlAtual(uid, mes, tipo) {
+  const ant = mesR; mesR = mes;
+  try {
+    await carregaMes(); const u = equipe.find(x => x.id === uid);
+    if (!u || (tipo === 'holerite' && semSal(u))) return null;
+    return { u, html: tipo === 'holerite' ? holeriteVia(u, '%%VIA%%') : espelhoHTML(u) };
+  } finally { if (ant !== mes) { mesR = ant; await carregaMes(); } }
+}
+// RH abrindo um documento: se ninguém assinou ainda, atualiza sozinho antes de mostrar
+async function abreDocRH(d, botao) {
+  if (!d) return;
+  if (!d.assinFunc && !d.assinRH) {
+    const txt = botao?.textContent; if (botao) { botao.disabled = true; botao.textContent = 'Abrindo…'; }
+    try { const r = await htmlAtual(d.uid, d.mes, d.tipo); if (r && (r.html !== d.html || r.u.nome !== d.nome)) { await updateDoc(doc(db, 'documentos', d.id), { html: r.html, nome: r.u.nome, atualizado: serverTimestamp() }); d = { ...d, html: r.html, nome: r.u.nome }; } }
+    catch (err) { }
+    finally { if (botao) { botao.disabled = false; botao.textContent = txt; } }
+  }
+  abreDoc(d, 'rh');
+}
+// botões da pasta: abre o cartão de ponto ou o holerite do mês na hora (cria o rascunho se ainda não existe)
+async function abrePastaDoc(tipo, botao) {
+  const u = equipe.find(x => x.id === planU); if (!u) return;
+  if (tipo === 'holerite' && semSal(u)) { aviso('Cadastre o salário na aba Equipe (botão Editar) para gerar o holerite.'); return; }
+  const txt = botao.textContent; botao.disabled = true; botao.textContent = 'Abrindo…';
+  try {
+    const id = `${u.id}_${mesR}_${tipo}`;
+    const s2 = await getDoc(doc(db, 'documentos', id));
+    if (s2.exists()) { botao.disabled = false; botao.textContent = txt; await abreDocRH({ id, ...s2.data() }, botao); return; }
+    const r = await htmlAtual(u.id, mesR, tipo);
+    await setDoc(doc(db, 'documentos', id), { uid: u.id, nome: u.nome, mes: mesR, tipo, html: r.html, criado: serverTimestamp(), por: perfil.id, status: 'rascunho', enviado: false, assinFunc: null, assinFuncEm: null, assinFuncDevice: null, assinRH: null, assinRHEm: null, assinRHNome: null });
+    abreDoc(await recarregaDoc(id), 'rh');
+    if (planAba === 'docs' && $('#pDocs')) pastaDocs(u);
+  } catch (err) { aviso(erroFb(err)); }
+  finally { botao.disabled = false; botao.textContent = txt; }
+}
 $('#rPlan').addEventListener('click', e => {
   const pa = e.target.closest('[data-pasta]'); if (pa) { planU = pa.dataset.pasta; planAba = 'horas'; desenhaPlan(); scrollTo({ top: 0 }); return; }
   if (e.target.id === 'pVolta') { planU = ''; desenhaPlan(); return; }
   const sb = e.target.closest('[data-pa]'); if (sb) { planAba = sb.dataset.pa; desenhaPlan(); return; }
   if (e.target.id === 'pXlsUm') { const u = equipe.find(x => x.id === planU); baixaExcel([u], `ponto_${mesR}_${u.nome.replace(/\s+/g, '_')}.xlsx`); return; }
-  if (e.target.id === 'pEsp') { imprimeEspelho(equipe.filter(x => x.id === planU)); return; }
+  const bt = e.target.closest('#pEsp, #pHol'); if (bt) { abrePastaDoc(bt.id === 'pHol' ? 'holerite' : 'espelho', bt); return; }
   if (e.target.id === 'pGera') { e.target.disabled = true; geraDocs([equipe.find(x => x.id === planU)]); return; }
-  if (e.target.id === 'pHol') { imprimeHolerite(equipe.filter(x => x.id === planU)); return; }
   const tr = e.target.closest('tr[data-pu]'); if (tr) abreAjuste(tr.dataset.pu, tr.dataset.pd);
 });
 // Excel de verdade (.xlsx), carregando a biblioteca só quando precisa
@@ -826,7 +862,7 @@ async function renderDocs() {
       return `<div class="mk"><span>${TIPO_DOC[tp]}</span><span class="fact" style="margin:0;align-items:center">${d ? statusDoc(d) + `<button class="btn g sm" data-rdoc="${esc(d.id)}">Abrir</button>` : '<span class="pill p-off">Não gerado</span>'}</span></div>`; }).join('')}</div>`;
   }).join('') || '<div class="card mut">Nenhum funcionário.</div>'}</div>`;
 }
-document.addEventListener('click', e => { const b = e.target.closest('[data-rdoc]'); if (b) abreDoc(docsMes.find(d => d.id === b.dataset.rdoc), 'rh'); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-rdoc]'); if (b) abreDocRH(docsMes.find(d => d.id === b.dataset.rdoc), b); });
 async function geraDocs(soEstes) {
   const m = $('#dMsg') || $('#pgMsg'); const b = $('#dGera') || $('#pGera'); if (b) b.disabled = true;
   try {
