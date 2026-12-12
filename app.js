@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797079523";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797079523";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797080034";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797080034";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -558,7 +558,7 @@ function desenhaPlan() {
   <h3 style="margin:6px 0 2px">📁 ${esc(u.nome)}</h3><p class="mut" style="margin:0 0 4px">${esc(nomeMes(mesR))} · horário ${esc(u.entrada)}–${esc(u.saida)}</p><p class="periodo">${periodoTxt()}</p>
   <div class="subtabs"><button data-pa="horas" class="${planAba === 'horas' ? 'on' : ''}">Horários</button><button data-pa="valores" class="${planAba === 'valores' ? 'on' : ''}">Pagamento</button><button data-pa="docs" class="${planAba === 'docs' ? 'on' : ''}">Holerites e documentos</button></div>
   <div class="fact" style="margin:10px 0 12px"><button class="btn sm" id="pXlsUm">Baixar Excel deste funcionário</button><button class="btn g sm" id="pEsp">Espelho para assinar (PDF)</button><button class="btn g sm" id="pHol">Holerite para assinar (2 vias)</button></div>
-  ${planAba === 'docs' ? '<div id="pDocs"><p class="mut">Carregando documentos…</p></div>' : planAba === 'horas' ? tab([...H.cab, ''], horasRows, [...H.tot, '']) + '<p class="note">Toque em Editar para corrigir um horário.</p>'
+  ${planAba === 'docs' ? `<div class="card" style="margin-bottom:12px"><p class="mut" style="margin:0 0 8px">Gerar o espelho e o holerite de ${esc(nomeMes(mesR))} só para esta pessoa e enviar para ela assinar.</p><button class="btn sm" id="pGera">Gerar documentos de ${esc(nomeMes(mesR))}</button><div class="msg" id="pgMsg"></div></div><div id="pDocs"><p class="mut">Carregando documentos…</p></div>` : planAba === 'horas' ? tab([...H.cab, ''], horasRows, [...H.tot, '']) + '<p class="note">Toque em Editar para corrigir um horário.</p>'
     : (semSal(u) ? '<div class="card mut" style="margin-bottom:12px">Cadastre o salário deste funcionário na aba Equipe para calcular os valores.</div>' : '') +
       tab(['Item', 'Horas', 'Valor (R$)'], V.resumo.map((r, k) => k >= V.resumo.length - 2 ? { html: `<tr class="tot"><td>${esc(r[0])}</td><td class="r num">${esc(r[1])}</td><td class="r num"><b>${esc(r[2])}</b></td></tr>` } : r), null, 'valores') +
       '<h3 style="margin:16px 0 6px;font-size:16px">Dia a dia</h3>' + tab(V.cabDias, V.diasV, null) +
@@ -582,6 +582,7 @@ $('#rPlan').addEventListener('click', e => {
   const sb = e.target.closest('[data-pa]'); if (sb) { planAba = sb.dataset.pa; desenhaPlan(); return; }
   if (e.target.id === 'pXlsUm') { const u = equipe.find(x => x.id === planU); baixaExcel([u], `ponto_${mesR}_${u.nome.replace(/\s+/g, '_')}.xlsx`); return; }
   if (e.target.id === 'pEsp') { imprimeEspelho(equipe.filter(x => x.id === planU)); return; }
+  if (e.target.id === 'pGera') { e.target.disabled = true; geraDocs([equipe.find(x => x.id === planU)]); return; }
   if (e.target.id === 'pHol') { imprimeHolerite(equipe.filter(x => x.id === planU)); return; }
   const tr = e.target.closest('tr[data-pu]'); if (tr) abreAjuste(tr.dataset.pu, tr.dataset.pd);
 });
@@ -738,13 +739,16 @@ async function renderDocs() {
   }).join('') || '<div class="card mut">Nenhum funcionário.</div>'}</div>`;
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-rdoc]'); if (b) abreDoc(docsMes.find(d => d.id === b.dataset.rdoc), 'rh'); });
-async function geraDocs() {
-  const m = $('#dMsg'); const b = $('#dGera'); b.disabled = true;
+async function geraDocs(soEstes) {
+  const m = $('#dMsg') || $('#pgMsg'); const b = $('#dGera') || $('#pGera'); if (b) b.disabled = true;
   try {
     m.className = 'msg'; m.textContent = 'Carregando os pontos do mês…';
     await carregaMes();
-    const lista = funcs().filter(u => u.ativo !== false || (regsMes[u.id] && Object.keys(regsMes[u.id]).length));
-    const assinados = docsMes.filter(d => d.assinFunc);
+    if (!Array.isArray(soEstes)) soEstes = null;
+    if (soEstes) docsMes = (await getDocs(query(collection(db, 'documentos'), where('mes', '==', mesR)))).docs.map(d => ({ id: d.id, ...d.data() }));
+    const lista = soEstes || funcs().filter(u => u.ativo !== false || (regsMes[u.id] && Object.keys(regsMes[u.id]).length));
+    const assinadosTodos = docsMes.filter(d => d.assinFunc && lista.some(u => u.id === d.uid));
+    const assinados = assinadosTodos;
     let refazer = false;
     if (assinados.length) refazer = confirm(`${assinados.length} documento(s) deste mês já foram assinados. Gerar de novo apaga essas assinaturas e o funcionário terá que assinar outra vez.
 
@@ -762,9 +766,10 @@ Cancelar = manter os assinados e gerar só os outros`);
         n++;
       }
     }
+    if (soEstes) { pastaDocs(soEstes[0]); const mm = $('#pgMsg'); if (mm) { mm.className = 'msg okt'; mm.textContent = `${n} documento(s) de ${esc(nomeMes(mesR))} gerado(s) e enviado(s).` + (semSalario.length ? ' Sem holerite: falta cadastrar o salário.' : ''); } const bb = $('#pGera'); if (bb) bb.disabled = false; return; }
     await renderDocs();
     const m2 = $('#dMsg'); m2.className = 'msg okt'; m2.textContent = `${n} documento(s) gerado(s) e enviado(s) para assinatura.` + (semSalario.length ? ` Sem holerite (falta salário): ${semSalario.join(', ')}.` : '');
-  } catch (err) { b.disabled = false; m.className = 'msg err'; m.textContent = erroFb(err); }
+  } catch (err) { if (b) b.disabled = false; m.className = 'msg err'; m.textContent = erroFb(err); }
 }
 
 // ----- espelho de ponto para assinatura -----
