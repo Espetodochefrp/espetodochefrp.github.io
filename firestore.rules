@@ -45,6 +45,13 @@ service cloud.firestore {
       allow read, write: if isRH();
     }
 
+    // usuário -> login interno (usado quando o RH gera uma nova senha)
+    match /logins/{u} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isRH();
+    }
+
     match /users/{uid} {
       allow get: if signed() && (request.auth.uid == uid || isRH());
       allow list: if isRH();

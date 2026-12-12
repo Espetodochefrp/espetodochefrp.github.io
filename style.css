@@ -139,3 +139,4 @@ table.plan td,table.plan th{white-space:nowrap}
 .subtabs button{flex:1;background:none;border:0;border-radius:10px;padding:10px;font-weight:700;color:var(--mut);min-height:44px}
 .subtabs button.on{background:var(--gold);color:#fff}
 table.valores tr.tot td{border-top:2px solid var(--line);font-weight:700}
+.periodo{display:inline-block;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:14px;color:var(--cream);margin:0 0 12px}

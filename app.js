@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797076587";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, calcDia, calcMes, distancia } from "./calc.js?v=1797076587";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797076905";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797076905";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -11,6 +11,13 @@ const dBr = s => { const d = pD(s); return DSEM[d.getDay()] + ' ' + pad(d.getDat
 const mesAtual = () => dstr(new Date()).slice(0, 7);
 const nomeMes = m => { const [y, mm] = m.split('-').map(Number); return new Date(y, mm - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); };
 const emailDe = u => { u = u.trim().toLowerCase(); return u.includes('@') ? u : u.replace(/\s+/g, '.') + '@' + DOMINIO; };
+const chaveUser = u => u.trim().toLowerCase().replace(/\s+/g, '.').replace(/[\/]/g, '');
+// depois de uma "nova senha" pelo RH, o usuário passa a apontar para outro login interno
+async function emailLogin(u) {
+  if (u.includes('@')) return emailDe(u);
+  try { const s = await getDoc(doc(db, 'logins', chaveUser(u))); if (s.exists() && s.data().email) return s.data().email; } catch (e) { }
+  return emailDe(u);
+}
 function aviso(t) { const a = $('#aviso'); a.textContent = t || ''; a.classList.toggle('hide', !t); }
 function erroFb(e) {
   const c = e && e.code || '';
@@ -121,7 +128,7 @@ async function telaLogin() {
 $('#fLogin').addEventListener('submit', async e => {
   e.preventDefault(); const m = $('#lMsg'); m.textContent = '';
   const b = e.target.querySelector('button'); b.disabled = true;
-  try { await signInWithEmailAndPassword(auth, emailDe($('#lUser').value), $('#lSenha').value); try { localStorage.setItem('pontoUser', $('#lUser').value.trim()); } catch (e) { } }
+  try { await signInWithEmailAndPassword(auth, await emailLogin($('#lUser').value), $('#lSenha').value); try { localStorage.setItem('pontoUser', $('#lUser').value.trim()); } catch (e) { } }
   catch (err) { m.className = 'msg err aviso-fixo'; m.textContent = erroFb(err); }
   b.disabled = false;
 });
@@ -463,6 +470,7 @@ async function carregaMes() {
   const q = await getDocs(query(collection(db, 'dias'), where('mes', '==', mesR)));
   regsMes = {}; q.forEach(d => { const x = d.data(); (regsMes[x.uid] ??= {})[x.dia] = { ...x, _id: d.id }; });
 }
+const periodoTxt = () => { const [y, m] = mesR.split('-').map(Number); const ult = new Date(y, m, 0).getDate(); const pg = quintoDiaUtil(mesR, geral); return `Período: 01/${pad(m)}/${y} a ${ult}/${pad(m)}/${y} · Pagamento até ${pad(pg.getDate())}/${pad(pg.getMonth() + 1)}/${pg.getFullYear()} (5º dia útil)`; };
 const semSal = u => !(Number(u.salario) > 0);
 const vbrl = (u, v) => semSal(u) ? '—' : brl(v);
 
@@ -530,7 +538,7 @@ function desenhaPlan() {
   const tab = (cab, rows, tot, cls = '') => `<div class="scroll"><table class="plan ${cls}"><thead><tr>${cab.map((c, k) => `<th class="${k ? 'r' : ''}">${c}</th>`).join('')}</tr></thead><tbody>${rows.map(r => r.html || `<tr>${r.map((c, k) => `<td class="${k ? 'r num' : 'num'}">${esc(c)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cab.length}" class="mut">Nada neste mês.</td></tr>`}</tbody>${tot ? `<tfoot><tr>${tot.map((c, k) => `<td class="${k ? 'r num' : ''}">${esc(c)}</td>`).join('')}</tr></tfoot>` : ''}</table></div>`;
   const horasRows = H.dias.filter(r => !r.futuro && !r.antes).map(r => ({ html: `<tr class="click ${r.falta ? 'falta' : ''}" data-pu="${esc(u.id)}" data-pd="${r.dia}"><td class="num">${dBr(r.dia)}${r.feriado ? ' <span class="pill p-int">feriado</span>' : ''}</td>${TIPOS.map(tp => `<td class="r num">${hm(r.M?.[tp])}</td>`).join('')}<td class="r num">${r.trab ? hmin(r.trab) : ''}</td><td class="r num">${r.atraso ? hmin(r.atraso) : ''}</td><td class="r num">${r.saiuAntes ? hmin(r.saiuAntes) : ''}</td><td class="r num">${r.extra ? hmin(r.extra) : ''}</td><td class="r num">${r.extra100 ? hmin(r.extra100) : ''}</td><td class="r">${esc(sitTxt(r))}${r.ajuste ? ' <span class="pill p-int">ajustado</span>' : ''}</td><td><button class="btn g sm">Editar</button></td></tr>` }));
   $('#pOut').innerHTML = `<button class="link inl" id="pVolta" style="font-size:16px;padding:6px 0">← Todas as pastas</button>
-  <h3 style="margin:6px 0 2px">📁 ${esc(u.nome)}</h3><p class="mut" style="margin:0 0 10px">${esc(nomeMes(mesR))} · horário ${esc(u.entrada)}–${esc(u.saida)}</p>
+  <h3 style="margin:6px 0 2px">📁 ${esc(u.nome)}</h3><p class="mut" style="margin:0 0 4px">${esc(nomeMes(mesR))} · horário ${esc(u.entrada)}–${esc(u.saida)}</p><p class="periodo">${periodoTxt()}</p>
   <div class="subtabs"><button data-pa="horas" class="${planAba === 'horas' ? 'on' : ''}">Planilha de horários</button><button data-pa="valores" class="${planAba === 'valores' ? 'on' : ''}">Planilha de valores</button></div>
   <div class="fact" style="margin:10px 0 12px"><button class="btn sm" id="pXlsUm">Baixar Excel deste funcionário</button><button class="btn g sm" id="pEsp">Espelho para assinar (PDF)</button></div>
   ${planAba === 'horas' ? tab([...H.cab, ''], horasRows, [...H.tot, '']) + '<p class="note">Toque em Editar para corrigir um horário.</p>'
@@ -612,7 +620,7 @@ function imprimeEspelho(lista) {
 }
 function calcTodos() { return funcs().map(u => ({ u, ...calcMes(u, mesR, regsMes[u.id] || {}, geral) })).filter(x => x.u.ativo !== false || x.t.trabalhados > 0); }
 function desenhaMes() {
-  const head = `<div class="printhead"><h2>Espetaria do Chef – Cartão de ponto</h2><p>${esc(nomeMes(mesR))}</p></div>`;
+  const head = `<div class="printhead"><h2>Espetaria do Chef – Cartão de ponto</h2><p>${esc(nomeMes(mesR))}</p></div><p class="periodo">${periodoTxt()}</p>`;
   if (!selU) {
     const all = calcTodos();
     const tot = all.reduce((a, x) => (a.e += semSal(x.u) ? 0 : x.t.vExtra, a.d += semSal(x.u) ? 0 : x.t.vDesc + x.t.vFaltas, a), { e: 0, d: 0 });
@@ -743,6 +751,21 @@ $('#rHoje').addEventListener('click', async e => {
   abreAjuste(b.dataset.corr, b.dataset.dia);
 });
 $('#sheet').addEventListener('submit', async e => {
+  if (e.target.id === 'fNsen') {
+    e.preventDefault();
+    const uid = $('#sheet').dataset.uid, prov = $('#nsP').value.trim(), m = $('#nsMsg');
+    if (prov.length < 6) { m.textContent = 'A senha provisória precisa ter pelo menos 6 caracteres.'; return; }
+    const old = equipe.find(x => x.id === uid);
+    const b = e.target.querySelector('.btn'); b.disabled = true;
+    try {
+      await novaSenha(uid, prov, t => { m.className = 'msg'; m.textContent = t; });
+      const msg = `Olá, ${old.nome.split(' ')[0]}! Sua senha do app de ponto da Espetaria do Chef foi trocada.\n\nAbra: ${old.papel === 'rh' ? LINK_FUNC + '/rh' : LINK_FUNC}\nUsuário: ${old.usuario}\nSenha provisória: ${prov}\n\nAo entrar, crie a sua senha nova.`;
+      $('#sheet').innerHTML = `<h3>Pronto!</h3><p class="mut">${esc(old.nome)} já pode entrar com:</p>
+      <p style="font-size:18px">Usuário: <b>${esc(old.usuario)}</b><br>Senha provisória: <b class="num">${esc(prov)}</b></p>
+      <div class="fact"><a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" target="_blank" rel="noopener" href="${wa(msg)}">Enviar pelo WhatsApp</a><button type="button" class="btn g" id="ajX">Fechar</button></div>`;
+    } catch (err) { b.disabled = false; m.className = 'msg err'; m.textContent = erroFb(err) + ' (' + (err.code || '') + ')'; }
+    return;
+  }
   if (e.target.id === 'fEdDia') {
     e.preventDefault(); const dia = $('#edD').value; if (!dia) return;
     try { await editarDia($('#sheet').dataset.uid, dia); } catch (err) { $('#edMsg').textContent = erroFb(err); }
@@ -828,7 +851,7 @@ function renderEquipe() {
   <div class="fact"><button class="btn">${u ? 'Salvar alterações' : 'Cadastrar'}</button>${u ? '<button type="button" class="btn g" id="qCanc">Cancelar</button>' : ''}</div></form>
   <div class="list">${[...equipe].filter(x => (x.papel === 'func' || x.papel === 'rh') && !x.apagado).sort((a, b) => (a.ativo === false) - (b.ativo === false) || a.nome.localeCompare(b.nome)).map(x => `<div class="row"><div><h3>${esc(x.nome)} ${x.papel === 'rh' ? '<span class="pill p-int">RH</span>' : ''} ${x.ativo === false ? '<span class="pill p-off">desativado</span>' : ''}</h3>
     <div class="sub">Usuário: ${esc(x.usuario)} · ${esc(x.entrada)}–${esc(x.saida)} · folga: ${(x.folgas || []).map(i => DSEM[i]).join(', ') || 'nenhuma'} · celular: ${x.device ? 'vinculado' : 'livre (vincula no próximo login)'}</div></div>
-    <div class="fact" style="margin:0"><button class="btn g sm" data-ed="${esc(x.id)}">Editar</button>${x.papel !== 'rh' ? `<button class="btn sm" data-edit="${esc(x.id)}">Editar horários</button><button class="btn g sm" data-atest="${esc(x.id)}">Atestado</button><button class="btn g sm" data-dev="${esc(x.id)}">Liberar novo celular</button>` : ''}${x.id !== perfil.id ? `<button class="btn g sm" data-at="${esc(x.id)}">${x.ativo === false ? 'Reativar' : 'Desativar'}</button><button class="btn g sm" style="color:var(--bad)" data-del="${esc(x.id)}">Apagar</button>` : ''}</div></div>`).join('')}</div>
+    <div class="fact" style="margin:0"><button class="btn g sm" data-ed="${esc(x.id)}">Editar</button>${x.papel !== 'rh' ? `<button class="btn sm" data-edit="${esc(x.id)}">Editar horários</button><button class="btn g sm" data-atest="${esc(x.id)}">Atestado</button><button class="btn g sm" data-dev="${esc(x.id)}">Liberar novo celular</button>` : ''}${x.id !== perfil.id ? `<button class="btn g sm" data-nsen="${esc(x.id)}">Nova senha</button><button class="btn g sm" data-at="${esc(x.id)}">${x.ativo === false ? 'Reativar' : 'Desativar'}</button><button class="btn g sm" style="color:var(--bad)" data-del="${esc(x.id)}">Apagar</button>` : ''}</div></div>`).join('')}</div>
   <p class="note">Esqueceu a senha? Apague o cadastro e crie de novo com outro nome de usuário (ex.: joao.silva2).</p>`;
 }
 $('#rEquipe').addEventListener('click', async e => {
@@ -858,6 +881,48 @@ $('#rEquipe').addEventListener('click', async e => {
   if (t.dataset.dev) { t.disabled = true; try { await updateDoc(doc(db, 'users', t.dataset.dev), { device: null, trocarSenha: false }); aviso(''); } catch (err) { aviso(erroFb(err)); } }
   if (t.dataset.at) { const x = equipe.find(y => y.id === t.dataset.at); t.disabled = true; try { await updateDoc(doc(db, 'users', x.id), { ativo: x.ativo === false }); } catch (err) { aviso(erroFb(err)); } }
 });
+function abreNovaSenha(uid) {
+  const u = equipe.find(x => x.id === uid); aj = null;
+  const comEmail = String(u.usuario || '').includes('@');
+  const prov = String(Math.floor(100000 + Math.random() * 900000));
+  $('#sheet').innerHTML = `<h3>Nova senha · ${esc(u.nome)}</h3>
+  ${comEmail ? `<p class="mut">O usuário desta pessoa é um e-mail (${esc(u.usuario)}). Você pode mandar um e-mail para ela criar a senha nova, ou gerar uma senha provisória.</p>
+  <div class="fact"><button type="button" class="btn g" id="nsMail">Mandar e-mail de troca de senha</button></div>` : ''}
+  <form id="fNsen"><p class="mut">A pessoa continua com o <b>mesmo usuário (${esc(u.usuario)})</b> e o mesmo histórico de pontos. Ela entra com a senha provisória abaixo e cria a senha dela${u.papel === 'rh' ? '' : '. O celular precisará ser vinculado de novo no próximo acesso'}.</p>
+  <label for="nsP">Senha provisória</label><input id="nsP" value="${prov}" minlength="6" required>
+  <div class="msg err" id="nsMsg"></div>
+  <div class="fact"><button class="btn">Gerar nova senha</button><button type="button" class="btn g" id="ajX">Cancelar</button></div></form>`;
+  $('#sheet').dataset.uid = uid;
+  $('#modal').classList.remove('hide');
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-nsen]'); if (b) return abreNovaSenha(b.dataset.nsen);
+  if (e.target.id === 'nsMail') {
+    const u = equipe.find(x => x.id === $('#sheet').dataset.uid);
+    try { await sendPasswordResetEmail(auth, u.usuario); $('#nsMsg').className = 'msg okt'; $('#nsMsg').textContent = 'E-mail enviado para ' + u.usuario + '.'; }
+    catch (err) { $('#nsMsg').className = 'msg err'; $('#nsMsg').textContent = erroFb(err); }
+  }
+});
+// "nova senha": cria um login interno novo, move o cadastro e os pontos para ele e aponta o mesmo usuário para o login novo
+async function novaSenha(uid, prov, passo) {
+  const old = equipe.find(x => x.id === uid);
+  const chave = chaveUser(old.usuario);
+  const novoEmail = `${chave}.r${Date.now().toString(36)}@${DOMINIO}`;
+  passo('Criando o novo acesso…');
+  const novo = await criaConta(novoEmail, prov);
+  const { id, ...dados } = old;
+  await setDoc(doc(db, 'users', novo), { ...dados, ativo: true, device: null, trocarSenha: true, migradoDe: uid });
+  passo('Copiando o histórico de pontos…');
+  const q = await getDocs(query(collection(db, 'dias'), where('uid', '==', uid)));
+  for (const d of q.docs) {
+    const x = d.data();
+    await setDoc(doc(db, 'dias', novo + '_' + x.dia), { ...x, uid: novo });
+    await deleteDoc(d.ref);
+  }
+  await setDoc(doc(db, 'logins', chave), { email: novoEmail, uid: novo });
+  await updateDoc(doc(db, 'users', uid), { apagado: true, ativo: false, device: null, migradoPara: novo });
+  return novo;
+}
 async function criaConta(email, senha) {
   const app2 = initializeApp(firebaseConfig, 'cad' + Date.now());
   const a2 = initializeAuth(app2, { persistence: inMemoryPersistence });

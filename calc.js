@@ -149,3 +149,11 @@ export function distancia(a, b) {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
+
+/** 5º dia útil do mês seguinte (sábado conta como dia útil; domingo e feriado não) */
+export function quintoDiaUtil(mes, g) {
+  const [y, m] = mes.split('-').map(Number);
+  const fer = new Set([...FERIADOS_NACIONAIS, ...listaFeriados(g)].map(f => f.d));
+  let d = new Date(y, m, 1), n = 0;
+  while (true) { if (d.getDay() !== 0 && !fer.has(dstr(d))) { n++; if (n === 5) return d; } d.setDate(d.getDate() + 1); }
+}
