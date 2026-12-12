@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797083004";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797083004";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797083981";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797083981";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -329,10 +329,54 @@ $('#sheet').addEventListener('submit', async e => {
     fechaModal(); const m = $('#pMsg'); if (m) { m.className = 'msg okt'; m.textContent = 'Pedido enviado. Aguarde o RH aprovar.'; }
   } catch (err) { b.disabled = false; $('#eqMsg').textContent = erroFb(err); }
 });
-$('#punch').addEventListener('click', async e => {
+// Antes de bater: confirma qual ponto é, e avisa quando parece engano
+const ICONE = { entrada: '🟢', saida_janta: '🍽️', volta_janta: '↩️', saida: '🏠' };
+function avisosPonto(tipo) {
+  const mk = aberto?.d?.marcas || {}, ag = Date.now();
+  const t = k => mk[k]?.ts?.toDate?.()?.getTime?.();
+  const min = ms => Math.round(ms / 60000);
+  const dur = m => m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : `${m} min`;
+  const av = [];
+  const ent = t('entrada');
+  if (tipo === 'entrada') {
+    const prev = tmin(perfil.entrada), agoraMin = new Date().getHours() * 60 + new Date().getMinutes();
+    let dif = prev - agoraMin; if (dif < -720) dif += 1440; if (dif > 720) dif -= 1440;
+    if (dif > 60) av.push(`Seu horário de entrada é ${perfil.entrada}. Ainda faltam ${dur(dif)}.`);
+  }
+  if (tipo === 'saida_janta' && ent && ag - ent < 60 * 60000) av.push(`Você entrou há só ${dur(min(ag - ent))}. É mesmo a hora da janta?`);
+  if (tipo === 'volta_janta' && t('saida_janta') && ag - t('saida_janta') < 15 * 60000) av.push(`Você saiu para a janta há só ${dur(min(ag - t('saida_janta')))}. Já está voltando?`);
+  if (tipo === 'saida') {
+    if (!mk.saida_janta) av.push('Você ainda não marcou a janta. Se for só sair para jantar, cancele e toque em <b>Saída p/ janta</b>. A <b>Saída</b> encerra o seu dia.');
+    if (mk.saida_janta && !mk.volta_janta) av.push('Você está no intervalo da janta. Se está voltando, cancele e toque em <b>Volta da janta</b>.');
+    if (ent) {
+      let jor = tmin(perfil.saida) - tmin(perfil.entrada); if (jor <= 0) jor += 1440;
+      const prevS = new Date(ent); const [eh, em] = String(perfil.entrada).split(':').map(Number);
+      const base = new Date(ent); base.setHours(eh, em, 0, 0); if (base.getTime() - ent > 720 * 60000) base.setDate(base.getDate() - 1);
+      const fim = base.getTime() + jor * 60000; const falta = min(fim - ag);
+      if (falta > 30) av.push(`Seu horário de saída é ${perfil.saida}. Ainda faltam ${dur(falta)} para o fim do turno.`);
+    }
+  }
+  return av;
+}
+function confirmaPonto(tipo) {
+  const av = avisosPonto(tipo), agora = new Date();
+  $('#sheet').innerHTML = `<div class="confp ${av.length ? 'alerta' : ''}">
+    ${av.length ? '<p class="confp-tit">⚠️ Atenção, confira antes</p>' : '<p class="confp-tit">Confirme o seu ponto</p>'}
+    <div class="confp-tipo"><span>${ICONE[tipo]}</span><b>${NOMES[tipo]}</b><small>agora, ${hm(agora)}</small></div>
+    ${av.map(a => `<p class="confp-av">${a}</p>`).join('')}
+    <div class="fact" style="flex-direction:column;gap:10px"><button class="btn big" id="confSim" data-tipo="${tipo}">Sim, bater ${NOMES[tipo]}</button><button type="button" class="btn g big" id="ajX">Cancelar</button></div></div>`;
+  $('#modal').classList.remove('hide');
+}
+$('#sheet').addEventListener('click', e => {
+  if (e.target.closest('#confSim')) { const tipo = e.target.closest('#confSim').dataset.tipo; fechaModal(); const b = document.querySelector(`#punch [data-a="${tipo}"]`); if (b && !b.disabled) baterPonto(tipo, b); }
+});
+$('#punch').addEventListener('click', e => {
   if (e.target.id === 'bEsqueci2') return abreEsqueci();
   const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
-  const tipo = b.dataset.a; const m = $('#pMsg');
+  confirmaPonto(b.dataset.a);
+});
+async function baterPonto(tipo, b) {
+  const m = $('#pMsg');
   if (!local || local.erro || Date.now() - local.em > 60000) { m.className = 'msg err'; m.textContent = 'Atualizando sua localização, tente em alguns segundos.'; iniciaGps(); return; }
   if (distancia(local, geral) > geral.raio) { m.className = 'msg err'; m.textContent = 'Você precisa estar na espetaria para bater o ponto.'; return; }
   b.disabled = true; b.textContent = 'Registrando…';
@@ -355,7 +399,7 @@ $('#punch').addEventListener('click', async e => {
     m.textContent = err.code === 'permission-denied' ? 'O ponto foi recusado: confira se está na espetaria e no seu celular cadastrado.' : erroFb(err);
     carregaAberto();
   }
-});
+}
 
 let mesF = mesAtual();
 async function meuCartao() {
