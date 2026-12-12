@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797085026";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797085026";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797086476";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797086476";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -463,7 +463,7 @@ function iniciaRH() {
   subs.push(onSnapshot(query(collection(db, 'pedidos'), where('status', '==', 'pendente')), s => { pedidos = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.criado || 0) - (b.criado || 0)); if (tabR === 'hoje') renderHoje(); }, () => { }));
   const hoje = dstr(new Date()), ontem = dstr(addD(new Date(), -1));
   subs.push(onSnapshot(query(collection(db, 'dias'), where('dia', 'in', [ontem, hoje])), s => { hojeRegs = s.docs.map(d => d.data()); if (tabR === 'hoje') renderHoje(); }));
-  if (!temGeral) aviso('Primeiro passo: vá em Configurações e cadastre o local da espetaria (estando lá).');
+  if (!temGeral) aviso('Primeiro passo: vá na aba Ajustes e cadastre o local da espetaria (estando lá).');
   renderRH();
 }
 const editando = () => { const a = document.activeElement; return a && /INPUT|SELECT/.test(a.tagName) && a.closest('#rEquipe,#rConfig,#sheet'); };
@@ -538,7 +538,8 @@ const vbrl = (u, v) => semSal(u) ? '—' : brl(v);
 
 // ----- planilha: uma pasta por funcionário -----
 let planU = '', planAba = 'horas';
-const n2 = v => Number(v || 0).toFixed(2).replace('.', ',');
+const n2 = v => (Math.round(Number(v || 0) * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const cent = v => Math.round(Number(v || 0) * 100) / 100;
 const sitTxt = r => r.falta ? 'Falta' : r.abono ? 'Abonado' + (r.abono.motivo ? ' – ' + r.abono.motivo : '') : r.status === 'Incompleto' ? 'Sem saída' : r.status || '';
 function valoresDia(u, r) {
   const vh = (Number(u.salario) || 0) / (Number(geral.divisor) || 220);
@@ -620,7 +621,7 @@ async function pastaDocs(u) {
   } catch (err) { $('#pDocs').innerHTML = `<p class="msg err">${esc(erroFb(err))}</p>`; return; }
   const meses = [...new Set(docsPasta.map(d => d.mes))];
   $('#pDocs').innerHTML = meses.length ? meses.map(m => `<div class="card" style="margin-bottom:10px"><h3 style="margin-bottom:4px">${esc(nomeMes(m).replace(/^./, c => c.toUpperCase()))}</h3>${docsPasta.filter(d => d.mes === m).map(d => `<div class="mk"><span>${TIPO_DOC[d.tipo]}</span><span class="fact" style="margin:0;align-items:center">${statusDoc(d)}<button class="btn g sm" data-pdoc="${esc(d.id)}">Abrir</button></span></div>`).join('')}</div>`).join('')
-    : '<div class="card mut">Nenhum holerite ou espelho gerado ainda para esta pessoa. Gere na aba Arquivo, no fim do mês.</div>';
+    : '<div class="card mut">Nenhum holerite ou espelho gerado ainda para esta pessoa. Use os botões Cartão de ponto e Holerite acima.</div>';
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-pdoc]'); if (b) abreDocRH(docsPasta.find(d => d.id === b.dataset.pdoc), b); });
 // monta o documento com os dados de agora (função, salário, horários) para o mês pedido
@@ -629,7 +630,8 @@ async function htmlAtual(uid, mes, tipo) {
   try {
     await carregaMes(); const u = equipe.find(x => x.id === uid);
     if (!u || (tipo === 'holerite' && semSal(u))) return null;
-    return { u, html: tipo === 'holerite' ? holeriteVia(u, '%%VIA%%') : espelhoHTML(u) };
+    const { t } = calcMes(u, mes, regsMes[u.id] || {}, geral);
+    return { u, t, html: tipo === 'holerite' ? holeriteVia(u, '%%VIA%%') : espelhoHTML(u) };
   } finally { if (ant !== mes) { mesR = ant; await carregaMes(); } }
 }
 // RH abrindo um documento: se ninguém assinou ainda, atualiza sozinho antes de mostrar
@@ -637,7 +639,8 @@ async function abreDocRH(d, botao) {
   if (!d) return;
   if (!d.assinFunc && !d.assinRH) {
     const txt = botao?.textContent; if (botao) { botao.disabled = true; botao.textContent = 'Abrindo…'; }
-    try { const r = await htmlAtual(d.uid, d.mes, d.tipo); if (r && (r.html !== d.html || r.u.nome !== d.nome)) { await updateDoc(doc(db, 'documentos', d.id), { html: r.html, nome: r.u.nome, atualizado: serverTimestamp() }); d = { ...d, html: r.html, nome: r.u.nome }; } }
+    try { const r = await htmlAtual(d.uid, d.mes, d.tipo); if (r?.t?.incompletos) d = { ...d, _inc: r.t.incompletos }; if (r && (r.html !== d.html || r.u.nome !== d.nome)) { await updateDoc(doc(db, 'documentos', d.id), { html: r.html, nome: r.u.nome, atualizado: serverTimestamp() }); d = { ...d, html: r.html, nome: r.u.nome }; } }
+    // (d._inc é mantido acima)
     catch (err) { }
     finally { if (botao) { botao.disabled = false; botao.textContent = txt; } }
   }
@@ -654,7 +657,7 @@ async function abrePastaDoc(tipo, botao) {
     if (s2.exists()) { botao.disabled = false; botao.textContent = txt; await abreDocRH({ id, ...s2.data() }, botao); return; }
     const r = await htmlAtual(u.id, mesR, tipo);
     await setDoc(doc(db, 'documentos', id), { uid: u.id, nome: u.nome, mes: mesR, tipo, html: r.html, criado: serverTimestamp(), por: perfil.id, status: 'rascunho', enviado: false, assinFunc: null, assinFuncEm: null, assinFuncDevice: null, assinRH: null, assinRHEm: null, assinRHNome: null });
-    abreDoc(await recarregaDoc(id), 'rh');
+    abreDoc({ ...(await recarregaDoc(id)), _inc: r.t?.incompletos || 0 }, 'rh');
     if (planAba === 'docs' && $('#pDocs')) pastaDocs(u);
   } catch (err) { aviso(erroFb(err)); }
   finally { botao.disabled = false; botao.textContent = txt; }
@@ -758,6 +761,7 @@ function abreDoc(d, modo) {
   $('#sheet').innerHTML = `<h3>${TIPO_DOC[d.tipo]} · ${esc(nomeMes(d.mes))}</h3><p style="margin:4px 0 10px">${statusDoc(d)}${d.assinRH ? ' <span class="pill p-on">Empregador assinou</span>' : ''}</p>
   ${modo === 'rh' && rasc ? '<p class="msg" style="background:#2a2a3d;border-radius:10px;padding:8px 10px;margin:0 0 8px">Rascunho: só o RH está vendo. Confira e toque em <b>Enviar para assinatura</b>.</p>' : ''}
   ${assinadoAviso}
+  ${modo === 'rh' && d._inc && !d.assinFunc ? `<p class="confp-av" style="font-size:15px">⚠️ ${d._inc} dia${d._inc > 1 ? 's' : ''} com ponto incompleto (faltou bater alguma marcação). Esses dias contam só as horas registradas. Corrija na Planilha → Horários antes de enviar.</p>` : ''}
   <div class="papelbox"><div class="papelwrap"><div class="papel">${html}</div></div></div>
   ${podeFunc ? `<p class="mut" style="margin:12px 0 6px">Confira tudo. Se estiver certo, assine abaixo. Se algo estiver errado, não assine e fale com o RH.</p><div id="padBox"></div>
     <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-top:10px"><input type="checkbox" id="docOk"> Conferi e concordo com ${d.tipo === 'holerite' ? 'os valores' : 'os horários'} deste documento</label>` : ''}
@@ -925,7 +929,7 @@ function holeriteVia(u, nomeVia) {
     t.atraso ? ['Atrasos', hmin(t.atraso), 0, t.vAtraso] : null,
     t.saiuAntes ? ['Saídas antes do horário', hmin(t.saiuAntes), 0, t.vSaiuAntes] : null,
     t.faltas ? ['Faltas', `${t.faltas} dia${t.faltas === 1 ? '' : 's'}`, 0, t.vFaltas] : null
-  ].filter(Boolean);
+  ].filter(Boolean).map(l => [l[0], l[1], cent(l[2]), cent(l[3])]);
   const venc = linhas.reduce((a, l) => a + l[2], 0), desc = linhas.reduce((a, l) => a + l[3], 0);
   return `<div class="hol">
     <div class="hh"><img src="${new URL('logo.webp', import.meta.url).href}" alt=""><div><b>Espetaria do Chef</b><small>${esc(ENDERECO)}<br>CNPJ: ____________________</small></div>
@@ -1298,7 +1302,7 @@ $('#rEquipe').addEventListener('submit', async e => {
       const uid = await criaConta(emailDe(usuario), senhaProv);
       ultimoCad = { nome: dados.nome, usuario, senha: senhaProv, papel: dados.papel };
       await setDoc(doc(db, 'users', uid), { ...dados, usuario, ativo: true, device: null, trocarSenha: true });
-      aviso(`${dados.nome.split(' ')[0]} cadastrado! Use o botão "Enviar pelo WhatsApp" para mandar o acesso.`); scrollTo({ top: 0, behavior: 'smooth' });
+      aviso(`Cadastro de ${dados.nome.split(' ')[0]} feito! Use o botão "Enviar pelo WhatsApp" para mandar o acesso.`); scrollTo({ top: 0, behavior: 'smooth' });
     }
     editId = null; renderEquipe();
   } catch (err) { m.textContent = erroFb(err); b.disabled = false; }
