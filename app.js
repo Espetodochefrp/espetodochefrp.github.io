@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797076905";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797076905";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797077208";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797077208";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -49,6 +49,7 @@ if (MODO_RH) {
   $('.login .esq:last-of-type').textContent = 'Funcionário? Use o link espetodochefrp.github.io';
   $('.login .esq').firstChild.textContent = 'Esqueceu a senha? ';
   $('#bEsqueci').textContent = 'Recuperar pelo e-mail'; $('#bEsqueci').classList.remove('hide');
+  $('.login .esq').insertAdjacentHTML('afterend', '<p class="mut esq">Esqueceu a senha e seu usuário não é um e-mail? Peça a outra pessoa do RH para gerar uma <b>Nova senha</b> na aba Equipe, ou toque em <b>"Sou do RH e ainda não tenho cadastro"</b> e cadastre-se de novo com o código do RH, usando outro usuário.</p>');
 }
 
 // ---------- instalar no celular ----------
