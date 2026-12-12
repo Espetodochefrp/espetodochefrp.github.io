@@ -46,6 +46,16 @@ service cloud.firestore {
     }
 
     // usuário -> login interno (usado quando o RH gera uma nova senha)
+    // funcionário que esqueceu a senha pede ao RH (sem estar logado)
+    match /senhaPedidos/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['nome', 'usuario', 'status', 'criado'])
+        && request.resource.data.status == 'pendente'
+        && request.resource.data.nome is string && request.resource.data.nome.size() > 0 && request.resource.data.nome.size() <= 80
+        && request.resource.data.usuario is string && request.resource.data.usuario.size() <= 60
+        && request.resource.data.criado is number;
+      allow read, update, delete: if isRH();
+    }
+
     match /logins/{u} {
       allow get: if true;
       allow list: if false;

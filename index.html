@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=1797077208">
+<link rel="stylesheet" href="style.css?v=1797077317">
 </head>
 <body>
 <header class="top">
@@ -41,7 +41,8 @@
       <div class="msg err" id="lMsg"></div>
       <button class="btn full big">Entrar</button>
     </form>
-    <p class="mut esq">Esqueceu a senha? Fale com o RH.<button class="link inl hide" id="bEsqueci">Tenho e-mail cadastrado</button></p>
+    <p class="mut esq">Esqueceu a senha?<button class="link inl hide" id="bEsqueci">Tenho e-mail cadastrado</button></p>
+    <button class="btn g full hide" id="bPedeSenha">Esqueci minha senha</button>
     <p class="mut esq">Você só precisa entrar uma vez: o app lembra de você.</p>
     <button class="link hide" id="bSetup">Primeiro acesso do RH (configurar o app)</button>
     <button class="btn g full hide" id="bPedido">Sou do RH e ainda não tenho cadastro</button>
@@ -61,6 +62,22 @@
       <button class="btn full">Criar conta do RH</button>
     </form>
     <button class="link" id="bVoltar">Voltar</button>
+  </div>
+</main>
+
+<!-- FUNCIONÁRIO ESQUECEU A SENHA -->
+<main id="vPedeSenha" class="view hide">
+  <div class="card narrow login">
+    <img class="loginlogo" src="logo.webp" alt="">
+    <h2>Esqueci minha senha</h2>
+    <p class="mut">Informe seus dados. O RH vai gerar uma senha provisória e te passar.</p>
+    <form id="fPedeSenha">
+      <label for="psNome">Seu nome</label><input id="psNome" required maxlength="80">
+      <label for="psUser">Seu usuário (se lembrar)</label><input id="psUser" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="60" placeholder="ex.: joao.silva">
+      <div class="msg err" id="psMsg"></div>
+      <button class="btn full big">Pedir nova senha ao RH</button>
+    </form>
+    <button class="link" id="bPsVolta">Voltar</button>
   </div>
 </main>
 
@@ -132,6 +149,6 @@
 </main>
 
 <div id="modal" class="modal hide"><div class="sheet" id="sheet"></div></div>
-<script type="module" src="app.js?v=1797077208"></script>
+<script type="module" src="app.js?v=1797077317"></script>
 </body>
 </html>
