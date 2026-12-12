@@ -1,8 +1,8 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, connectAuthEmulator, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updatePassword, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, onSnapshot, serverTimestamp, writeBatch, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797077317";
-import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797077317";
+import { firebaseConfig, DOMINIO, ENDERECO } from "./config.js?v=1797078413";
+import { TIPOS, NOMES, CURTO, pad, dstr, pD, addD, hm, hmin, brl, tmin, GERAL_PADRAO, listaFeriados, feriadoDe, quintoDiaUtil, calcDia, calcMes, distancia } from "./calc.js?v=1797078413";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -534,9 +534,10 @@ function planValores(u) {
 }
 async function renderPlan() {
   $('#rPlan').innerHTML = `<div class="bar"><div><label for="pM">Mês</label><input type="month" id="pM" value="${mesR}"></div></div>
-    <div class="fact" style="margin:0 0 14px"><button class="btn sm" id="pXlsAll">Baixar Excel de todos (uma aba por funcionário)</button></div>
+    <div class="fact" style="margin:0 0 14px"><button class="btn sm" id="pXlsAll">Baixar Excel de todos (uma aba por funcionário)</button><button class="btn g sm" id="pHolAll">Holerites de todos (2 vias)</button></div>
     <div id="pOut"><p class="mut">Carregando…</p></div>`;
   $('#pM').addEventListener('change', e => { mesR = e.target.value || mesAtual(); renderPlan(); });
+  $('#pHolAll').addEventListener('click', () => imprimeHolerite(funcs().filter(u => u.ativo !== false || (regsMes[u.id] && Object.keys(regsMes[u.id]).length))));
   $('#pXlsAll').addEventListener('click', () => baixaExcel(funcs().filter(u => u.ativo !== false || (regsMes[u.id] && Object.keys(regsMes[u.id]).length)), `ponto_${mesR}_todos.xlsx`));
   try { await carregaMes(); desenhaPlan(); } catch (err) { $('#pOut').innerHTML = `<p class="msg err">${esc(erroFb(err))}</p>`; }
 }
@@ -555,7 +556,7 @@ function desenhaPlan() {
   $('#pOut').innerHTML = `<button class="link inl" id="pVolta" style="font-size:16px;padding:6px 0">← Todas as pastas</button>
   <h3 style="margin:6px 0 2px">📁 ${esc(u.nome)}</h3><p class="mut" style="margin:0 0 4px">${esc(nomeMes(mesR))} · horário ${esc(u.entrada)}–${esc(u.saida)}</p><p class="periodo">${periodoTxt()}</p>
   <div class="subtabs"><button data-pa="horas" class="${planAba === 'horas' ? 'on' : ''}">Planilha de horários</button><button data-pa="valores" class="${planAba === 'valores' ? 'on' : ''}">Planilha de valores</button></div>
-  <div class="fact" style="margin:10px 0 12px"><button class="btn sm" id="pXlsUm">Baixar Excel deste funcionário</button><button class="btn g sm" id="pEsp">Espelho para assinar (PDF)</button></div>
+  <div class="fact" style="margin:10px 0 12px"><button class="btn sm" id="pXlsUm">Baixar Excel deste funcionário</button><button class="btn g sm" id="pEsp">Espelho para assinar (PDF)</button><button class="btn g sm" id="pHol">Holerite para assinar (2 vias)</button></div>
   ${planAba === 'horas' ? tab([...H.cab, ''], horasRows, [...H.tot, '']) + '<p class="note">Toque em Editar para corrigir um horário.</p>'
     : (semSal(u) ? '<div class="card mut" style="margin-bottom:12px">Cadastre o salário deste funcionário na aba Equipe para calcular os valores.</div>' : '') +
       tab(['Item', 'Horas', 'Valor (R$)'], V.resumo.map((r, k) => k >= V.resumo.length - 2 ? { html: `<tr class="tot"><td>${esc(r[0])}</td><td class="r num">${esc(r[1])}</td><td class="r num"><b>${esc(r[2])}</b></td></tr>` } : r), null, 'valores') +
@@ -568,6 +569,7 @@ $('#rPlan').addEventListener('click', e => {
   const sb = e.target.closest('[data-pa]'); if (sb) { planAba = sb.dataset.pa; desenhaPlan(); return; }
   if (e.target.id === 'pXlsUm') { const u = equipe.find(x => x.id === planU); baixaExcel([u], `ponto_${mesR}_${u.nome.replace(/\s+/g, '_')}.xlsx`); return; }
   if (e.target.id === 'pEsp') { imprimeEspelho(equipe.filter(x => x.id === planU)); return; }
+  if (e.target.id === 'pHol') { imprimeHolerite(equipe.filter(x => x.id === planU)); return; }
   const tr = e.target.closest('tr[data-pu]'); if (tr) abreAjuste(tr.dataset.pu, tr.dataset.pd);
 });
 // Excel de verdade (.xlsx), carregando a biblioteca só quando precisa
@@ -623,6 +625,48 @@ function espelhoHTML(u) {
   <div class="ass"><div><span></span>${esc(u.nome)}<br><small>Funcionário</small></div><div><span></span>${esc(perfil.nome)}<br><small>RH / Empregador</small></div></div>
   <p class="data">Ribeirão Preto, ______ de ____________________ de ________</p>
   </section>`;
+}
+// ----- holerite (recibo de pagamento) em 2 vias -----
+function holeriteHTML(u) {
+  const { t } = calcMes(u, mesR, regsMes[u.id] || {}, geral);
+  const sal = Number(u.salario) || 0;
+  const pg = quintoDiaUtil(mesR, geral);
+  const rs = v => v ? n2(v) : '';
+  const linhas = [
+    ['Salário base', '30 dias', sal, 0],
+    t.extra ? ['Horas extras 50%', hmin(t.extra), t.vExtra50, 0] : null,
+    t.extra100 ? ['Horas extras 100% (feriado/folga)', hmin(t.extra100), t.vExtra100, 0] : null,
+    t.atraso ? ['Atrasos', hmin(t.atraso), 0, t.vAtraso] : null,
+    t.saiuAntes ? ['Saídas antes do horário', hmin(t.saiuAntes), 0, t.vSaiuAntes] : null,
+    t.faltas ? ['Faltas', `${t.faltas} dia${t.faltas === 1 ? '' : 's'}`, 0, t.vFaltas] : null
+  ].filter(Boolean);
+  const venc = linhas.reduce((a, l) => a + l[2], 0), desc = linhas.reduce((a, l) => a + l[3], 0);
+  const via = nomeVia => `<div class="hol">
+    <div class="hh"><img src="${new URL('logo.webp', import.meta.url).href}" alt=""><div><b>Espetaria do Chef</b><small>${esc(ENDERECO)}<br>CNPJ: ____________________</small></div>
+    <div class="hr"><b>Recibo de pagamento de salário</b><small>Referência: ${esc(nomeMes(mesR))}</small><span class="via">${nomeVia}</span></div></div>
+    <table class="hid"><tr><td><small>Funcionário</small>${esc(u.nome)}</td><td><small>Função</small>${esc(u.funcao || '—')}</td><td><small>Horário</small>${esc(u.entrada)} às ${esc(u.saida)}</td></tr></table>
+    <table class="hit"><thead><tr><th>Descrição</th><th>Referência</th><th>Vencimentos (R$)</th><th>Descontos (R$)</th></tr></thead>
+    <tbody>${linhas.map(l => `<tr><td>${l[0]}</td><td class="c">${l[1]}</td><td class="n">${rs(l[2])}</td><td class="n">${rs(l[3])}</td></tr>`).join('')}${'<tr><td>&nbsp;</td><td></td><td></td><td></td></tr>'.repeat(Math.max(0, 6 - linhas.length))}</tbody>
+    <tfoot><tr><td colspan="2">Totais</td><td class="n">${n2(venc)}</td><td class="n">${n2(desc)}</td></tr>
+    <tr class="liq"><td colspan="3">Valor líquido a receber</td><td class="n">R$ ${n2(venc - desc)}</td></tr></tfoot></table>
+    <p class="hobs">Salário base ${n2(sal)} · valor da hora ${n2(t.valorHora)} · pagamento até ${pad(pg.getDate())}/${pad(pg.getMonth() + 1)}/${pg.getFullYear()} (5º dia útil). Não inclui INSS, FGTS, IRRF nem outros descontos legais: confira com o contador.</p>
+    <p class="hdecl">Declaro ter recebido a importância líquida discriminada neste recibo.</p>
+    <div class="hass"><div><span></span>Data: ____/____/________</div><div><span></span>${esc(u.nome)}<br><small>Assinatura do funcionário</small></div></div>
+  </div>`;
+  return `<section class="holpag">${via('Via do empregador')}<div class="corte">✂ - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -</div>${via('Via do funcionário')}</section>`;
+}
+function imprimeHolerite(lista) {
+  lista = lista.filter(Boolean);
+  if (!lista.length) { aviso('Nenhum funcionário para imprimir.'); return; }
+  const semSalario = lista.filter(semSal);
+  if (semSalario.length === lista.length) { aviso('Cadastre o salário na aba Equipe para gerar o holerite.'); return; }
+  if (semSalario.length) aviso('Sem salário cadastrado (não impresso): ' + semSalario.map(u => u.nome.split(' ')[0]).join(', '));
+  let box = $('#print'); if (!box) { box = document.createElement('div'); box.id = 'print'; document.body.appendChild(box); }
+  box.innerHTML = lista.filter(u => !semSal(u)).map(holeriteHTML).join('');
+  document.body.classList.add('imp');
+  const fim = () => { document.body.classList.remove('imp'); removeEventListener('afterprint', fim); };
+  addEventListener('afterprint', fim);
+  setTimeout(() => { window.print(); setTimeout(fim, 1500); }, 300);
 }
 function imprimeEspelho(lista) {
   if (!lista.length) { aviso('Nenhum funcionário para imprimir neste mês.'); return; }
